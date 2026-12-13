@@ -81,7 +81,8 @@ export default createTestingLibraryRule<Options, MessageIds>({
 		const { testIdPattern, testIdAttribute: attr, customMessage } = options;
 
 		function getFileNameData() {
-			const splitPath = getFilename(context).split('/');
+			// the filename uses backslashes on Windows
+			const splitPath = getFilename(context).split(/[\\/]/);
 			const fileNameWithExtension = splitPath.pop() ?? '';
 			if (
 				fileNameWithExtension.includes('[') ||
