@@ -117,6 +117,44 @@ const validTestCases: RuleValidTestCase[] = [
 
             const TestComponent = props => {
               return (
+                <div data-testid="Awesome__CoolStuff">
+                  Hello
+                </div>
+              )
+            };
+          `,
+		options: [
+			{
+				testIdPattern: '^{fileName}(__([A-Z]+[a-z]*?)+)*$',
+			},
+		],
+		filename: 'C:\\my\\cool\\file\\path\\Awesome.js',
+	},
+	{
+		code: `
+            import React from 'react';
+
+            const TestComponent = props => {
+              return (
+                <div data-testid="Parent">
+                  Hello
+                </div>
+              )
+            };
+          `,
+		options: [
+			{
+				testIdPattern: '^{fileName}(__([A-Z]+[a-z]*?)+)*$',
+			},
+		],
+		filename: 'C:\\my\\cool\\file\\Parent\\index.js',
+	},
+	{
+		code: `
+            import React from 'react';
+
+            const TestComponent = props => {
+              return (
                 <div data-testid="Parent">
                   Hello
                 </div>
@@ -448,6 +486,36 @@ const invalidTestCases: RuleInvalidTestCase[] = [
 					value: 'snake_case_value',
 					regex: '^([a-z][a-z0-9]*)(-[a-z0-9]+)*$',
 					message: 'Please use kebab-cased data-testid values.',
+				},
+			},
+		],
+	},
+	{
+		code: `
+            import React from 'react';
+
+            const TestComponent = props => {
+              return (
+                <div data-testid="Nope">
+                  Hello
+                </div>
+              )
+            };
+          `,
+		options: [
+			{
+				testIdPattern: '^{fileName}$',
+			},
+		],
+		filename: 'C:\\my\\cool\\file\\path\\Awesome.js',
+		errors: [
+			{
+				messageId: 'consistentDataTestId',
+				data: {
+					attr: 'data-testid',
+					value: 'Nope',
+					regex: '/^Awesome$/',
+					message: '',
 				},
 			},
 		],
