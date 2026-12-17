@@ -13,6 +13,15 @@ const SUPPORTED_TESTING_FRAMEWORKS = [
 
 ruleTester.run(rule.name, rule, {
 	valid: [
+		{
+			code: `
+        import { renderHook } from '@testing-library/react';
+
+        beforeEach(() => {
+          renderHook(() => useValue());
+        });
+      `,
+		},
 		...SUPPORTED_TESTING_FRAMEWORKS.map((testingFramework) => ({
 			code: `
         import { render } from '${testingFramework}';
