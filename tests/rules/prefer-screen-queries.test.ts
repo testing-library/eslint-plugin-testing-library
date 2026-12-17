@@ -23,6 +23,40 @@ const CUSTOM_QUERY_COMBINATIONS = combineQueries(ALL_QUERIES_VARIANTS, [
 ruleTester.run(rule.name, rule, {
 	valid: [
 		{
+			code: `
+        import { screen, within } from '@testing-library/react'
+        const getDialog = () => {
+          const dialog = screen.getByRole('dialog')
+          const dialogContext = within(dialog)
+          return { dialog, dialogContext }
+        }
+        test('finds Save inside the dialog', () => {
+          const { dialogContext: modal } = getDialog()
+          modal.getByRole('button', { name: 'Save' })
+        })
+      `,
+		},
+		{
+			code: `
+        import { screen, within } from '@testing-library/react'
+        const getDialog = async () => ({ queries: within(await screen.findByRole('dialog')) })
+        test('finds a button in the loaded dialog', async () => {
+          const { queries: modal } = await getDialog()
+          modal.getByRole('button')
+        })
+      `,
+		},
+		{
+			code: `
+        import { screen, within } from '@testing-library/react'
+        const { dialogContext } = getDialog()
+        dialogContext.getByText('Save')
+        function getDialog() {
+          return { dialogContext: within(screen.getByRole('dialog')) }
+        }
+      `,
+		},
+		{
 			code: `const baz = () => 'foo'`,
 		},
 		...ALL_QUERIES_COMBINATIONS.map((queryMethod) => ({
@@ -216,6 +250,66 @@ ruleTester.run(rule.name, rule, {
 	],
 
 	invalid: [
+		{
+			code: `
+        import { render, within } from '@testing-library/react'
+        const setup = () => ({ queries: within(dialog), ...overrides })
+        const { queries } = setup()
+        queries.getByRole('button')
+      `,
+			errors: [
+				{
+					messageId: 'preferScreenQueries',
+					line: 5,
+					column: 17,
+					data: { name: 'getByRole' },
+				},
+			],
+		},
+		{
+			code: `
+        const getDialog = () => ({ queries: within(dialog), page: render(ui) })
+        const { queries: modal, page } = getDialog()
+        modal.getByRole('button')
+        page.getByRole('button')
+        function otherTest() {
+          const modal = render(ui)
+          modal.getByRole('button')
+        }
+      `,
+			errors: [
+				{
+					messageId: 'preferScreenQueries',
+					line: 5,
+					column: 14,
+					data: { name: 'getByRole' },
+				},
+				{
+					messageId: 'preferScreenQueries',
+					line: 8,
+					column: 17,
+					data: { name: 'getByRole' },
+				},
+			],
+		},
+		{
+			code: `
+        function setup() {
+          if (usePage) return { queries: render(ui) }
+          return { queries: within(dialog) }
+        }
+        const { queries } = setup()
+        queries.getByRole('button')
+      `,
+			errors: [
+				{
+					messageId: 'preferScreenQueries',
+					line: 7,
+					column: 17,
+					data: { name: 'getByRole' },
+				},
+			],
+		},
 		...ALL_QUERIES_COMBINATIONS.map(
 			(queryMethod) =>
 				({

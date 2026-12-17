@@ -1,7 +1,9 @@
+import { DefinitionType } from '@typescript-eslint/scope-manager';
 import { ASTUtils } from '@typescript-eslint/utils';
 
 import { createTestingLibraryRule } from '../create-testing-library-rule';
 import {
+	findClosestFunctionExpressionNode,
 	getDeepestIdentifierNode,
 	getFunctionName,
 	getInnermostReturningFunction,
@@ -11,7 +13,7 @@ import {
 	isObjectPattern,
 	isProperty,
 } from '../node-utils';
-import { resolveToTestingLibraryFn } from '../utils';
+import { getScope, resolveToTestingLibraryFn } from '../utils';
 
 import type { TSESTree } from '@typescript-eslint/utils';
 
@@ -101,17 +103,118 @@ export default createTestingLibraryRule<Options, MessageIds>({
 			}
 		}
 
-		function isIdentifierAllowed(name: string) {
-			return ['screen', ...withinDeclaredVariables].includes(name);
+		function getLocalDefinition(identifier: TSESTree.Identifier) {
+			const variable = ASTUtils.findVariable(
+				getScope(context, identifier),
+				identifier
+			);
+			if (
+				variable?.defs.length === 1 &&
+				!variable.references.some((ref) => ref.isWrite() && !ref.init)
+			) {
+				const definition = variable.defs[0];
+				if (
+					definition?.type === DefinitionType.Variable ||
+					definition?.type === DefinitionType.FunctionName
+				) {
+					return definition;
+				}
+			}
+		}
+
+		function isScopedCall(value: TSESTree.Node | null) {
+			return (
+				isCallExpression(value) &&
+				ASTUtils.isIdentifier(value.callee) &&
+				(value.callee.name === 'within' ||
+					(isReportableRender(value.callee) &&
+						usesContainerOrBaseElement(value)))
+			);
+		}
+
+		function isScopedValue(value: TSESTree.Node) {
+			if (!ASTUtils.isIdentifier(value)) return isScopedCall(value);
+			const definition = getLocalDefinition(value)?.node;
+			return (
+				ASTUtils.isVariableDeclarator(definition) &&
+				ASTUtils.isIdentifier(definition.id) &&
+				isScopedCall(definition.init)
+			);
+		}
+
+		function hasScopedProperty(result: TSESTree.Node | null, key: string) {
+			if (!isObjectExpression(result)) return false;
+			// Later properties win. A spread or an unknown key could replace this value.
+			for (const property of [...result.properties].reverse()) {
+				if (!isProperty(property)) break;
+				const name = ASTUtils.getPropertyName(property);
+				if (name === null) break;
+				if (name === key)
+					return property.kind === 'init' && isScopedValue(property.value);
+			}
+			return false;
+		}
+
+		function isScopedReceiver(receiver: TSESTree.Identifier): boolean {
+			const definition = getLocalDefinition(receiver);
+			if (!definition || !ASTUtils.isVariableDeclarator(definition.node)) {
+				return false;
+			}
+			const { id, init } = definition.node;
+			if (ASTUtils.isIdentifier(id)) return isScopedCall(init);
+
+			const binding = definition.name.parent;
+			const call = ASTUtils.isAwaitExpression(init) ? init.argument : init;
+			if (
+				!isProperty(binding) ||
+				binding.parent !== id ||
+				!isCallExpression(call) ||
+				!ASTUtils.isIdentifier(call.callee)
+			) {
+				return false;
+			}
+			const key = ASTUtils.getPropertyName(binding);
+			const declaration = getLocalDefinition(call.callee)?.node;
+			const helper = ASTUtils.isVariableDeclarator(declaration)
+				? declaration.init
+				: declaration;
+			if (
+				key === null ||
+				!helper ||
+				!ASTUtils.isFunction(helper) ||
+				(helper.async && !ASTUtils.isAwaitExpression(init)) ||
+				helper.generator
+			) {
+				return false;
+			}
+			const results = helper.expression
+				? [helper.body]
+				: helperReturns.get(helper);
+			return (
+				results !== undefined &&
+				results.length > 0 &&
+				results.every((result) => hasScopedProperty(result, key))
+			);
 		}
 
 		// keep here those queries which are safe and shouldn't be reported
 		// (from within, from render + container/base element, not related to TL, etc)
 		const safeDestructuredQueries: string[] = [];
-		// use an array as within might be used more than once in a test
-		const withinDeclaredVariables: string[] = [];
+		const helperReturns = new Map<
+			TSESTree.Node,
+			(TSESTree.Expression | null)[]
+		>();
+		const memberQueries = new Map<TSESTree.Identifier, TSESTree.Identifier>();
 
 		return {
+			ReturnStatement(node) {
+				const helper = findClosestFunctionExpressionNode(node.parent);
+				if (helper) {
+					const results = helperReturns.get(helper) ?? [];
+					results.push(node.argument);
+					helperReturns.set(helper, results);
+				}
+			},
 			VariableDeclarator(node) {
 				if (
 					!isCallExpression(node.init) ||
@@ -120,28 +223,8 @@ export default createTestingLibraryRule<Options, MessageIds>({
 					return;
 				}
 
-				const isComingFromValidRender = isReportableRender(node.init.callee);
-
-				if (!isComingFromValidRender) {
-					// save the destructured query methods as safe since they are coming
-					// from render not related to TL
+				if (!isReportableRender(node.init.callee) || isScopedCall(node.init)) {
 					saveSafeDestructuredQueries(node);
-				}
-
-				const isWithinFunction = node.init.callee.name === 'within';
-				const usesRenderOptions =
-					isComingFromValidRender && usesContainerOrBaseElement(node.init);
-
-				if (!isWithinFunction && !usesRenderOptions) {
-					return;
-				}
-
-				if (isObjectPattern(node.id)) {
-					// save the destructured query methods as safe since they are coming
-					// from within or render + base/container options
-					saveSafeDestructuredQueries(node);
-				} else if (ASTUtils.isIdentifier(node.id)) {
-					withinDeclaredVariables.push(node.id.name);
 				}
 			},
 			CallExpression(node) {
@@ -185,10 +268,16 @@ export default createTestingLibraryRule<Options, MessageIds>({
 				const testingLibraryFn = resolveToTestingLibraryFn(node, context);
 				if (
 					ASTUtils.isIdentifier(memberExpressionNode.object) &&
-					!isIdentifierAllowed(memberExpressionNode.object.name) &&
-					!isIdentifierAllowed(testingLibraryFn?.original ?? '')
+					memberExpressionNode.object.name !== 'screen' &&
+					testingLibraryFn?.original !== 'screen'
 				) {
-					reportInvalidUsage(identifierNode);
+					memberQueries.set(identifierNode, memberExpressionNode.object);
+				}
+			},
+			'Program:exit'() {
+				// A function declaration can appear after the test that calls it.
+				for (const [query, receiver] of memberQueries) {
+					if (!isScopedReceiver(receiver)) reportInvalidUsage(query);
 				}
 			},
 		};
