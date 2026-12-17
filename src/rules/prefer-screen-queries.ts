@@ -54,7 +54,7 @@ export default createTestingLibraryRule<Options, MessageIds>({
 		},
 		messages: {
 			preferScreenQueries:
-				'Avoid destructuring queries from `render` result, use `screen.{{ name }}` instead',
+				'Use `screen.{{ name }}` with `screen` imported from Testing Library.',
 		},
 		schema: [],
 	},

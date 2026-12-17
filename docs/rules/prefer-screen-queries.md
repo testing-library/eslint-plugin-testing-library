@@ -10,7 +10,7 @@
 
 DOM Testing Library (and other Testing Library frameworks built on top of it) exports a `screen` object which has every query (and a `debug` method). This works better with autocomplete and makes each test a little simpler to write and maintain.
 
-This rule aims to force writing tests using built-in queries directly from `screen` object rather than destructuring them from `render` result. Given the screen component does not expose utility methods such as `rerender()` or the `container` property, it is correct to use the `render` returned value in those scenarios.
+Import `screen` from your Testing Library package and use it for built-in document queries. This applies both to queries called on the `render` result and to queries destructured from it. You can still use the `render` result for utilities such as `rerender()` and properties such as `container`.
 
 However, there are 3 exceptions when this rule won't suggest using `screen` for querying:
 

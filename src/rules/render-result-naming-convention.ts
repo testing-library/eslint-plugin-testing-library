@@ -16,9 +16,9 @@ export type MessageIds = 'renderResultNamingConvention';
 type Options = [];
 
 const ALLOWED_VAR_NAMES = ['view', 'utils'];
-const ALLOWED_VAR_NAMES_TEXT = ALLOWED_VAR_NAMES.map((name) => `\`${name}\``)
-	.join(', ')
-	.replace(/, ([^,]*)$/, ', or $1');
+const ALLOWED_VAR_NAMES_TEXT = ALLOWED_VAR_NAMES.map(
+	(name) => `\`${name}\``
+).join(' or ');
 
 export default createTestingLibraryRule<Options, MessageIds>({
 	name: RULE_NAME,
@@ -36,7 +36,7 @@ export default createTestingLibraryRule<Options, MessageIds>({
 			},
 		},
 		messages: {
-			renderResultNamingConvention: `\`{{ renderResultName }}\` is not a recommended name for \`render\` returned value. Instead, you should destructure it, or name it using one of: ${ALLOWED_VAR_NAMES_TEXT}`,
+			renderResultNamingConvention: `Name the \`render\` result ${ALLOWED_VAR_NAMES_TEXT} instead of \`{{ renderResultName }}\`. Import \`screen\` from Testing Library for document queries.`,
 		},
 		schema: [],
 	},
