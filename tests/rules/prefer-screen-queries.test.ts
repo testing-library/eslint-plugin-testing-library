@@ -23,6 +23,33 @@ const CUSTOM_QUERY_COMBINATIONS = combineQueries(ALL_QUERIES_VARIANTS, [
 ruleTester.run(rule.name, rule, {
 	valid: [
 		{
+			code: `
+        import { render, within } from '@testing-library/react'
+        const renderDialog = () => ({ ...render(ui), ...within(dialog) })
+        const { getByText = fallback } = renderDialog()
+        getByText('Save')
+      `,
+		},
+		{
+			code: `
+        import { render } from '@testing-library/react'
+        const setup = () => ({ ...render(ui, { baseElement: dialog }) })
+        const { getByText } = setup()
+        getByText('Save')
+      `,
+		},
+		{
+			code: `
+        import { render } from '@testing-library/react'
+        function setup() {
+          if (useCustomQueries) return customQueries
+          return { ...render(ui) }
+        }
+        const { getByText } = setup()
+        getByText('Save')
+      `,
+		},
+		{
 			code: `const baz = () => 'foo'`,
 		},
 		...ALL_QUERIES_COMBINATIONS.map((queryMethod) => ({
@@ -216,6 +243,57 @@ ruleTester.run(rule.name, rule, {
 	],
 
 	invalid: [
+		{
+			code: `
+        import { render } from 'firefox-profiler/test/fixtures/testing-library'
+        function setup() {
+          const result = render(ui)
+          return { ...result, getState }
+        }
+        it('awaits the helper', async () => {
+          const { getByText } = await setup()
+          getByText('foo')
+        })
+        it('calls the helper directly', () => {
+          const { getState, getByText } = setup()
+          getState()
+          getByText('foo')
+        })
+      `,
+			errors: [
+				{
+					messageId: 'preferScreenQueries',
+					line: 9,
+					column: 11,
+					data: { name: 'getByText' },
+				},
+				{
+					messageId: 'preferScreenQueries',
+					line: 14,
+					column: 11,
+					data: { name: 'getByText' },
+				},
+			],
+		},
+		{
+			code: `
+        import { render, within } from '@testing-library/react'
+        function setup() {
+          return { ...render(ui), getByText: within(dialog).getByText }
+        }
+        const { getByText, getByRole } = setup()
+        getByText('Save')
+        getByRole('button')
+      `,
+			errors: [
+				{
+					messageId: 'preferScreenQueries',
+					line: 8,
+					column: 9,
+					data: { name: 'getByRole' },
+				},
+			],
+		},
 		...ALL_QUERIES_COMBINATIONS.map(
 			(queryMethod) =>
 				({
