@@ -120,6 +120,31 @@ const validNonStrictTestCases: RuleValidTestCase[] = [
 ];
 
 const validTestCases: RuleValidTestCase[] = [
+	{
+		code: `
+           import { act, render } from '@testing-library/react';
+           test('a previous act may mount the UI', () => {
+             act(() => mountFirstComponent());
+             act(() => updateFirstComponent());
+             render(secondComponent);
+           });
+        `,
+	},
+	{
+		code: `
+            import { act, render } from '@testing-library/react';
+            beforeEach(() => render(<Counter />));
+            test('update mounted component', () => { act(() => update()); render(other); });
+        `,
+	},
+	{
+		code: `
+          import { act, render } from '@testing-library/react';
+          test('already rendered', () => { render(element); act(() => update()); render(other); });
+          test('no local render', () => { act(() => update()); });
+          test('deferred callback', () => { const later = () => { act(() => update()); }; render(element); later(); });
+        `,
+	},
 	...SUPPORTED_TESTING_FRAMEWORKS.map(([testingFramework, shortName]) => ({
 		code: `// case: ${shortName} act wrapping non-${shortName} calls
     import { act } from '${testingFramework}'
@@ -337,6 +362,34 @@ const invalidStrictTestCases: RuleInvalidTestCase[] =
 	]);
 
 const invalidTestCases: RuleInvalidTestCase[] = [
+	{
+		code: `
+          import { act, render } from '@testing-library/react';
+          it('named setup', () => { act(configureGreeting); render(element); });
+        `,
+		errors: [{ messageId: 'noUnnecessaryActBeforeRender' }],
+	},
+	{
+		code: `
+          import { act, render } from '@testing-library/react';
+          test('before render', () => { act(() => { setup(); }); render(element); });
+        `,
+		errors: [{ messageId: 'noUnnecessaryActBeforeRender' }],
+	},
+	{
+		code: `
+          import { act, render } from '@testing-library/react';
+          it('async setup', async () => { await act(async () => setup()); const view = render(element); });
+        `,
+		errors: [{ messageId: 'noUnnecessaryActBeforeRender' }],
+	},
+	{
+		code: `
+          import { act, render } from '@testing-library/react';
+          it('reports once', () => { act(() => {}); render(element); });
+        `,
+		errors: [{ messageId: 'noUnnecessaryActEmptyFunction' }],
+	},
 	...SUPPORTED_TESTING_FRAMEWORKS.map(
 		([testingFramework, shortName]) =>
 			({

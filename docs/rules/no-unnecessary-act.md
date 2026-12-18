@@ -19,6 +19,19 @@ This rule aims to avoid the usage of `act` to wrap Testing Library utils just to
 
 All Testing Library utils are already wrapped in `act`. Most of the time, if you're seeing an `act` warning, it's not just something to be silenced, but it's actually telling you that something unexpected is happening in your test.
 
+When a test starts with a setup `act` immediately followed by a render, that wrapper can also be unnecessary. For example:
+
+```js
+it('shows the greeting', () => {
+	act(() => {
+		configureGreeting();
+	});
+	render(<Greeting />);
+});
+```
+
+Call `configureGreeting()` directly in this case. The rule skips this check when an enclosing suite has a setup hook that may have mounted a component.
+
 Additionally, wrapping empty callbacks in `act` is also an incorrect way of silencing "not wrapped in act(...)" warnings.
 
 Code violations reported by this rule will pinpoint those unnecessary `act`, helping to understand when `act` actually is necessary.

@@ -1,4 +1,4 @@
-import { ASTUtils } from '@typescript-eslint/utils';
+import { AST_NODE_TYPES, ASTUtils } from '@typescript-eslint/utils';
 
 import { createTestingLibraryRule } from '../create-testing-library-rule';
 import {
@@ -16,7 +16,9 @@ import type { TSESTree } from '@typescript-eslint/utils';
 
 const RULE_NAME = 'no-unnecessary-act';
 export type MessageIds =
-	'noUnnecessaryActEmptyFunction' | 'noUnnecessaryActTestingLibraryUtil';
+	| 'noUnnecessaryActBeforeRender'
+	| 'noUnnecessaryActEmptyFunction'
+	| 'noUnnecessaryActTestingLibraryUtil';
 export type Options = [{ isStrict: boolean }];
 
 export default createTestingLibraryRule<Options, MessageIds>({
@@ -36,6 +38,8 @@ export default createTestingLibraryRule<Options, MessageIds>({
 			},
 		},
 		messages: {
+			noUnnecessaryActBeforeRender:
+				'Avoid wrapping setup in act before rendering the component',
 			noUnnecessaryActTestingLibraryUtil:
 				'Avoid wrapping Testing Library util calls in `act`',
 			noUnnecessaryActEmptyFunction: 'Avoid wrapping empty function in `act`',
@@ -60,6 +64,72 @@ export default createTestingLibraryRule<Options, MessageIds>({
 
 	create(context, [{ isStrict = true }], helpers) {
 		const userEventInstanceNames = new Set<string>();
+
+		const beforeRender = new WeakSet<TSESTree.CallExpression>();
+
+		function markActsBeforeRender(block: TSESTree.BlockStatement) {
+			const callback = block.parent;
+			if (
+				callback.type !== AST_NODE_TYPES.ArrowFunctionExpression &&
+				callback.type !== AST_NODE_TYPES.FunctionExpression
+			)
+				return;
+			const test = callback.parent;
+			if (
+				test?.type !== AST_NODE_TYPES.CallExpression ||
+				!test.arguments.some((arg) => arg === callback)
+			)
+				return;
+			const callee = test.callee;
+			const name =
+				isMemberExpression(callee) &&
+				['only', 'skip'].includes(ASTUtils.getPropertyName(callee) ?? '')
+					? callee.object
+					: callee;
+			if (!ASTUtils.isIdentifier(name) || !['test', 'it'].includes(name.name))
+				return;
+
+			// An earlier setup call (including another act) may itself mount the UI.
+			// Only infer render order for a single setup act followed by a render.
+			const [setup, mount] = block.body;
+			if (!setup || !mount) return;
+			const act = getStatementCallExpression(setup);
+			const render = getStatementCallExpression(mount);
+			if (!act || !render) return;
+			const actName = getDeepestIdentifierNode(act);
+			const renderName = getDeepestIdentifierNode(render);
+			if (
+				!actName ||
+				!helpers.isActUtil(actName) ||
+				!renderName ||
+				!helpers.isRenderUtil(renderName)
+			)
+				return;
+
+			// A setup hook may already have mounted a component before this test.
+			const hasSetupHook = (statement: TSESTree.Statement) => {
+				const call = getStatementCallExpression(statement);
+				return (
+					call &&
+					ASTUtils.isIdentifier(call.callee) &&
+					['beforeEach', 'beforeAll'].includes(call.callee.name)
+				);
+			};
+			for (
+				let ancestor: TSESTree.Node | undefined = test.parent;
+				ancestor;
+				ancestor = ancestor.parent
+			) {
+				if (
+					(ancestor.type === AST_NODE_TYPES.BlockStatement ||
+						ancestor.type === AST_NODE_TYPES.Program) &&
+					ancestor.body.some(hasSetupHook)
+				)
+					return;
+			}
+
+			beforeRender.add(act);
+		}
 
 		function getStatementIdentifier(statement: TSESTree.Statement) {
 			const callExpression = getStatementCallExpression(statement);
@@ -161,6 +231,7 @@ export default createTestingLibraryRule<Options, MessageIds>({
 			}
 
 			if (isEmptyFunction(functionNode)) {
+				beforeRender.delete(callExpressionNode);
 				context.report({
 					node: identifierNode,
 					messageId: 'noUnnecessaryActEmptyFunction',
@@ -173,6 +244,7 @@ export default createTestingLibraryRule<Options, MessageIds>({
 				: !hasSomeNonTestingLibraryCall(blockStatementNode.body);
 
 			if (shouldBeReported) {
+				beforeRender.delete(callExpressionNode);
 				context.report({
 					node: identifierNode,
 					messageId: 'noUnnecessaryActTestingLibraryUtil',
@@ -209,6 +281,7 @@ export default createTestingLibraryRule<Options, MessageIds>({
 				return;
 			}
 
+			beforeRender.delete(parentCallExpression);
 			context.report({
 				node: identifierNode,
 				messageId: 'noUnnecessaryActTestingLibraryUtil',
@@ -232,6 +305,16 @@ export default createTestingLibraryRule<Options, MessageIds>({
 		}
 
 		return {
+			'CallExpression > :matches(ArrowFunctionExpression, FunctionExpression) > BlockStatement':
+				markActsBeforeRender,
+			'CallExpression:exit'(node) {
+				if (beforeRender.has(node)) {
+					context.report({
+						node: node.callee,
+						messageId: 'noUnnecessaryActBeforeRender',
+					});
+				}
+			},
 			'VariableDeclarator > CallExpression': registerUserEventInstance,
 			'CallExpression > ArrowFunctionExpression > BlockStatement':
 				checkNoUnnecessaryActFromBlockStatement,
