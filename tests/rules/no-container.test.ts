@@ -14,20 +14,22 @@ ruleTester.run(rule.name, rule, {
 	valid: [
 		{
 			code: `
+            let { container } = render(<Greeting />);
+            container = getUnrelatedObject();
+            expect(container.innerHTML).toBeDefined();
+        `,
+		},
+		{
+			code: `
+              const { container } = render(<Greeting />);
+              function read(container) { return container.innerHTML; }
+              expect(container).toBeDefined();
+            `,
+		},
+		{
+			code: `
         render(<Example />);
         screen.getByRole('button', {name: /click me/i});
-      `,
-		},
-		{
-			code: `
-        const { container } = render(<Example />);
-        expect(container.firstChild).toBeDefined();
-      `,
-		},
-		{
-			code: `
-        const { container: alias } = render(<Example />);
-        expect(alias.firstChild).toBeDefined();
       `,
 		},
 		{
@@ -47,12 +49,6 @@ ruleTester.run(rule.name, rule, {
 
       const exampleDOM = getExampleDOM();
       screen.getByText(exampleDOM, 'Print Username').click();
-      `,
-		},
-		{
-			code: `
-        const { container: { firstChild } } = render(<Example />);
-        expect(firstChild).toBeDefined();
       `,
 		},
 		...SUPPORTED_TESTING_FRAMEWORKS.map(
@@ -79,6 +75,18 @@ ruleTester.run(rule.name, rule, {
 		},
 	],
 	invalid: [
+		...[
+			"const { container } = render(<Greeting />); expect(container.innerHTML).toContain('Hello');",
+			"expect(render(<Greeting />).container.innerHTML).toContain('Hello');",
+			"const view = render(<Greeting />); expect(view.container.innerHTML).toContain('Hello');",
+			'const { container: root } = render(<Greeting />); expect(root.firstChild).toBeDefined();',
+			'const { container: { firstChild } } = render(<Greeting />); expect(firstChild).toBeDefined();',
+			'const { container } = render(<Greeting />); const { innerHTML } = container;',
+			"const view = render(<Greeting />); expect(view['container'].innerHTML).toBeDefined();",
+		].map((code) => ({
+			code,
+			errors: [{ messageId: 'noContainer' as const }],
+		})),
 		{
 			code: `
         const { container } = render(<Example />);
@@ -192,8 +200,8 @@ ruleTester.run(rule.name, rule, {
       `,
 			errors: [
 				{
-					line: 3,
-					column: 9,
+					line: 2,
+					column: 30,
 					messageId: 'noContainer',
 				},
 			],
@@ -209,8 +217,8 @@ ruleTester.run(rule.name, rule, {
       `,
 					errors: [
 						{
-							line: 4,
-							column: 9,
+							line: 3,
+							column: 30,
 							messageId: 'noContainer',
 						},
 					],

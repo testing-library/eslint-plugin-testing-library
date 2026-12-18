@@ -1,4 +1,4 @@
-import { ASTUtils } from '@typescript-eslint/utils';
+import { AST_NODE_TYPES, ASTUtils } from '@typescript-eslint/utils';
 
 import { createTestingLibraryRule } from '../create-testing-library-rule';
 import {
@@ -9,6 +9,7 @@ import {
 	isObjectPattern,
 	isProperty,
 } from '../node-utils';
+import { getDeclaredVariables } from '../utils';
 
 import type { TSESTree } from '@typescript-eslint/utils';
 
@@ -21,7 +22,7 @@ export default createTestingLibraryRule<Options, MessageIds>({
 	meta: {
 		type: 'problem',
 		docs: {
-			description: 'Disallow the use of `container` methods',
+			description: 'Disallow the use of `container` properties and methods',
 			recommendedConfig: {
 				dom: false,
 				angular: 'error',
@@ -33,18 +34,14 @@ export default createTestingLibraryRule<Options, MessageIds>({
 		},
 		messages: {
 			noContainer:
-				'Avoid using container methods. Prefer using the methods from Testing Library, such as "getByRole()"',
+				'Avoid using container properties and methods. Prefer using the methods from Testing Library, such as "getByRole()"',
 		},
 		schema: [],
 	},
 	defaultOptions: [],
 
 	create(context, _, helpers) {
-		const destructuredContainerPropNames: string[] = [];
 		const renderWrapperNames: string[] = [];
-		let renderResultVarName: string | null = null;
-		let containerName: string | null = null;
-		let containerCallsMethod = false;
 
 		function detectRenderWrapper(node: TSESTree.Identifier): void {
 			const innerFunction = getInnermostReturningFunction(context, node);
@@ -54,38 +51,36 @@ export default createTestingLibraryRule<Options, MessageIds>({
 			}
 		}
 
-		function showErrorIfChainedContainerMethod(
-			innerNode: TSESTree.MemberExpression
-		) {
-			if (isMemberExpression(innerNode)) {
-				if (ASTUtils.isIdentifier(innerNode.object)) {
-					const isContainerName = innerNode.object.name === containerName;
+		function reportPropertyAccess(container: TSESTree.Node) {
+			const { parent } = container;
+			if (isMemberExpression(parent) && parent.object === container) {
+				context.report({
+					node: isMemberExpression(container) ? container.property : parent,
+					messageId: 'noContainer',
+				});
+			} else if (
+				parent?.type === AST_NODE_TYPES.VariableDeclarator &&
+				parent.init === container &&
+				isObjectPattern(parent.id)
+			) {
+				reportDestructuring(parent.id);
+			}
+		}
 
-					if (isContainerName) {
-						context.report({
-							node: innerNode,
-							messageId: 'noContainer',
-						});
-						return;
-					}
+		function reportDestructuring(pattern: TSESTree.ObjectPattern) {
+			for (const property of pattern.properties) {
+				context.report({ node: property, messageId: 'noContainer' });
+			}
+		}
 
-					const isRenderWrapper = innerNode.object.name === renderResultVarName;
-					containerCallsMethod =
-						ASTUtils.isIdentifier(innerNode.property) &&
-						innerNode.property.name === 'container' &&
-						isRenderWrapper;
-
-					if (containerCallsMethod) {
-						context.report({
-							node: innerNode.property,
-							messageId: 'noContainer',
-						});
-						return;
-					}
-				}
-				showErrorIfChainedContainerMethod(
-					innerNode.object as TSESTree.MemberExpression
-				);
+		function checkRenderResult(result: TSESTree.Node) {
+			const member = result.parent;
+			if (
+				isMemberExpression(member) &&
+				member.object === result &&
+				ASTUtils.getPropertyName(member) === 'container'
+			) {
+				reportPropertyAccess(member);
 			}
 		}
 
@@ -99,18 +94,7 @@ export default createTestingLibraryRule<Options, MessageIds>({
 
 				if (helpers.isRenderUtil(callExpressionIdentifier)) {
 					detectRenderWrapper(callExpressionIdentifier);
-				}
-
-				if (isMemberExpression(node.callee)) {
-					showErrorIfChainedContainerMethod(node.callee);
-				} else if (
-					ASTUtils.isIdentifier(node.callee) &&
-					destructuredContainerPropNames.includes(node.callee.name)
-				) {
-					context.report({
-						node,
-						messageId: 'noContainer',
-					});
+					checkRenderResult(node);
 				}
 			},
 
@@ -135,33 +119,41 @@ export default createTestingLibraryRule<Options, MessageIds>({
 					return;
 				}
 
+				const isRenderResultBinding = ASTUtils.isIdentifier(node.id);
+				let binding = node.id;
 				if (isObjectPattern(node.id)) {
-					const containerIndex = node.id.properties.findIndex(
-						(property) =>
-							isProperty(property) &&
-							ASTUtils.isIdentifier(property.key) &&
-							property.key.name === 'container'
+					const property = node.id.properties.find(
+						(prop) =>
+							isProperty(prop) && ASTUtils.getPropertyName(prop) === 'container'
 					);
-
-					const nodeValue =
-						containerIndex !== -1 && node.id.properties[containerIndex]?.value;
-
-					if (!nodeValue) {
+					if (!property || !isProperty(property)) return;
+					if (isObjectPattern(property.value)) {
+						reportDestructuring(property.value);
 						return;
 					}
+					if (!ASTUtils.isIdentifier(property.value)) return;
+					binding = property.value;
+				}
 
-					if (ASTUtils.isIdentifier(nodeValue)) {
-						containerName = nodeValue.name;
-					} else if (isObjectPattern(nodeValue)) {
-						nodeValue.properties.forEach(
-							(property) =>
-								isProperty(property) &&
-								ASTUtils.isIdentifier(property.key) &&
-								destructuredContainerPropNames.push(property.key.name)
-						);
+				if (!ASTUtils.isIdentifier(binding)) return;
+				const variable = getDeclaredVariables(context, node).find((declared) =>
+					declared.identifiers.some((id) => id === binding)
+				);
+				// After a reassignment the binding may refer to another object.
+				if (
+					!variable ||
+					variable.references.some((ref) => ref.isWrite() && !ref.init)
+				) {
+					return;
+				}
+				for (const reference of variable.references) {
+					if (!reference.isRead()) continue;
+					const { identifier } = reference;
+					if (isRenderResultBinding) {
+						checkRenderResult(identifier);
+					} else {
+						reportPropertyAccess(identifier);
 					}
-				} else if (ASTUtils.isIdentifier(node.id)) {
-					renderResultVarName = node.id.name;
 				}
 			},
 		};
