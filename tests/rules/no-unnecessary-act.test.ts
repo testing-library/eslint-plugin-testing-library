@@ -195,6 +195,19 @@ const validTestCases: RuleValidTestCase[] = [
     `,
 	})),
 	{
+		settings: {
+			'testing-library/utils-module': '@testing-library/react-native',
+		},
+		code: `import renderer, { act as rendererAct, create } from 'react-test-renderer';
+			import { fireEvent } from '@testing-library/react-native';
+			create(() => {});
+			renderer.create(() => {});
+			function run(renderer, rendererAct) {
+				renderer.act(() => fireEvent.press(button));
+				rendererAct(() => {});
+			}`,
+	},
+	{
 		code: `// case: RTU act wrapping non-RTL
       import { act } from 'react-dom/test-utils'
 
@@ -424,6 +437,31 @@ const invalidTestCases: RuleInvalidTestCase[] = [
 				],
 			}) as const
 	),
+	...[
+		["import { act } from 'react-test-renderer'", 'act'],
+		["import { act as rendererAct } from 'react-test-renderer'", 'rendererAct'],
+		["import * as renderer from 'react-test-renderer'", 'renderer.act'],
+		["import renderer from 'react-test-renderer'", 'renderer.act'],
+		[
+			"const { act: rendererAct } = require('react-test-renderer')",
+			'rendererAct',
+		],
+		["const renderer = require('react-test-renderer')", 'renderer.act'],
+	].map(([declaration, act]) => ({
+		settings: {
+			'testing-library/utils-module': '@testing-library/react-native',
+		},
+		code: `${declaration};
+			import { fireEvent } from '@testing-library/react-native';
+			${act}(() => { fireEvent.press(button); });`,
+		errors: [{ messageId: 'noUnnecessaryActTestingLibraryUtil' as const }],
+	})),
+	{
+		code: `import { act as rendererAct } from 'react-test-renderer';
+			import { fireEvent } from '@testing-library/react-native';
+			rendererAct(() => fireEvent.press(button));`,
+		errors: [{ messageId: 'noUnnecessaryActTestingLibraryUtil' }],
+	},
 	{
 		settings: {
 			'testing-library/utils-module': 'test-utils',

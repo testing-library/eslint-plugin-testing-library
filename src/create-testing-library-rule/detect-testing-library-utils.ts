@@ -12,8 +12,10 @@ import {
 	isCallExpression,
 	isImportDeclaration,
 	isImportDefaultSpecifier,
+	isImportNamespaceSpecifier,
 	isImportSpecifier,
 	isLiteral,
+	isProperty,
 	isMemberExpression,
 } from '../node-utils';
 import {
@@ -143,7 +145,10 @@ export interface DetectionHelpers {
 	isNodeComingFromTestingLibrary: IsNodeComingFromTestingLibraryFn;
 }
 
-const REACT_DOM_TEST_UTILS_PACKAGE = 'react-dom/test-utils';
+const REACT_ACT_MODULES = new Set([
+	'react-dom/test-utils',
+	'react-test-renderer',
+]);
 const FIRE_EVENT_NAME = 'fireEvent';
 const CREATE_EVENT_NAME = 'createEvent';
 const USER_EVENT_NAME = 'userEvent';
@@ -177,7 +182,7 @@ export function detectTestingLibraryUtils<
 		const importedTestingLibraryNodes: ImportModuleNode[] = [];
 		let importedCustomModuleNode: ImportModuleNode | null = null;
 		let importedUserEventLibraryNode: ImportModuleNode | null = null;
-		let importedReactDomTestUtilsNode: ImportModuleNode | null = null;
+		const reactActReferences = new WeakSet<TSESTree.Node>();
 
 		// Init options based on shared ESLint settings
 		const customModuleSetting =
@@ -727,78 +732,53 @@ export function detectTestingLibraryUtils<
 			);
 		};
 
-		/**
-		 * Determines whether a given node is some reportable `act` util.
-		 *
-		 * An `act` is reportable if some of these conditions is met:
-		 * - it's related to Testing Library module (this depends on Aggressive Reporting)
-		 * - it's related to React DOM Test Utils
-		 */
-		const isActUtil = (node: TSESTree.Identifier): boolean => {
-			const isTestingLibraryAct = isPotentialTestingLibraryFunction(
+		function collectReactActReferences(
+			declaration: TSESTree.ImportDeclaration | TSESTree.VariableDeclarator
+		) {
+			for (const variable of context.sourceCode.getDeclaredVariables(
+				declaration
+			)) {
+				const binding = variable.identifiers[0]?.parent;
+				if (!binding) continue;
+
+				const isActImport =
+					(isImportSpecifier(binding) &&
+						ASTUtils.isIdentifier(binding.imported) &&
+						binding.imported.name === 'act') ||
+					(isProperty(binding) &&
+						ASTUtils.isVariableDeclarator(declaration) &&
+						binding.parent === declaration.id &&
+						ASTUtils.getPropertyName(binding) === 'act');
+				const isModuleImport =
+					isImportDefaultSpecifier(binding) ||
+					isImportNamespaceSpecifier(binding) ||
+					binding === declaration;
+
+				for (const { identifier } of variable.references) {
+					if (isActImport) {
+						reactActReferences.add(identifier);
+					} else if (isModuleImport) {
+						const member = identifier.parent;
+						if (
+							isMemberExpression(member) &&
+							member.object === identifier &&
+							!member.computed &&
+							ASTUtils.isIdentifier(member.property) &&
+							member.property.name === 'act'
+						) {
+							reactActReferences.add(member.property);
+						}
+					}
+				}
+			}
+		}
+
+		const isActUtil = (node: TSESTree.Identifier): boolean =>
+			reactActReferences.has(node) ||
+			isPotentialTestingLibraryFunction(
 				node,
-				(identifierNodeName, originalNodeName) => {
-					return [identifierNodeName, originalNodeName]
-						.filter(Boolean)
-						.includes('act');
-				}
+				(name, originalName) => name === 'act' || originalName === 'act'
 			);
-
-			const isReactDomTestUtilsAct = (() => {
-				if (!importedReactDomTestUtilsNode) {
-					return false;
-				}
-				const referenceNode = getReferenceNode(node);
-				const referenceNodeIdentifier =
-					getPropertyIdentifierNode(referenceNode);
-				if (!referenceNodeIdentifier) {
-					return false;
-				}
-
-				const importedUtilSpecifier = findImportSpecifier(
-					node.name,
-					importedReactDomTestUtilsNode
-				);
-				if (!importedUtilSpecifier) {
-					return false;
-				}
-
-				const importDeclaration = (() => {
-					if (isImportDeclaration(importedUtilSpecifier.parent)) {
-						return importedUtilSpecifier.parent;
-					}
-
-					const variableDeclarator = findClosestVariableDeclaratorNode(
-						importedUtilSpecifier
-					);
-
-					if (isCallExpression(variableDeclarator?.init)) {
-						return variableDeclarator?.init;
-					}
-
-					return undefined;
-				})();
-				if (!importDeclaration) {
-					return false;
-				}
-
-				const importDeclarationName = getImportModuleName(importDeclaration);
-				if (!importDeclarationName) {
-					return false;
-				}
-
-				if (importDeclarationName !== REACT_DOM_TEST_UTILS_PACKAGE) {
-					return false;
-				}
-
-				return hasImportMatch(
-					importedUtilSpecifier,
-					referenceNodeIdentifier.name
-				);
-			})();
-
-			return isTestingLibraryAct || isReactDomTestUtilsAct;
-		};
 
 		const isTestingLibraryUtil = (node: TSESTree.Identifier): boolean => {
 			return (
@@ -1068,13 +1048,8 @@ export function detectTestingLibraryUtils<
 					importedUserEventLibraryNode = node;
 				}
 
-				// check only if react-dom/test-utils import not found yet so we avoid
-				// to override importedReactDomTestUtilsNode after it's found
-				if (
-					!importedUserEventLibraryNode &&
-					node.source.value === REACT_DOM_TEST_UTILS_PACKAGE
-				) {
-					importedReactDomTestUtilsNode = node;
+				if (REACT_ACT_MODULES.has(node.source.value)) {
+					collectReactActReferences(node);
 				}
 			},
 
@@ -1121,16 +1096,18 @@ export function detectTestingLibraryUtils<
 					importedUserEventLibraryNode = callExpression;
 				}
 
+				const [source] = args;
+				const declaration = callExpression.parent;
 				if (
-					!importedReactDomTestUtilsNode &&
-					args.some(
-						(arg) =>
-							isLiteral(arg) &&
-							typeof arg.value === 'string' &&
-							arg.value === REACT_DOM_TEST_UTILS_PACKAGE
-					)
+					callExpression.callee === node &&
+					args.length === 1 &&
+					isLiteral(source) &&
+					typeof source.value === 'string' &&
+					REACT_ACT_MODULES.has(source.value) &&
+					ASTUtils.isVariableDeclarator(declaration) &&
+					declaration.init === callExpression
 				) {
-					importedReactDomTestUtilsNode = callExpression;
+					collectReactActReferences(declaration);
 				}
 			},
 		};
