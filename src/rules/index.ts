@@ -7,6 +7,7 @@ import noAwaitSyncQueries from './no-await-sync-queries';
 import noContainer from './no-container';
 import noDebuggingUtils from './no-debugging-utils';
 import noDomImport from './no-dom-import';
+import noEmptyText from './no-empty-text';
 import noGlobalRegexpFlagInQuery from './no-global-regexp-flag-in-query';
 import noManualCleanup from './no-manual-cleanup';
 import noNodeAccess from './no-node-access';
@@ -38,6 +39,7 @@ export const rules = {
 	'no-container': noContainer,
 	'no-debugging-utils': noDebuggingUtils,
 	'no-dom-import': noDomImport,
+	'no-empty-text': noEmptyText,
 	'no-global-regexp-flag-in-query': noGlobalRegexpFlagInQuery,
 	'no-manual-cleanup': noManualCleanup,
 	'no-node-access': noNodeAccess,
