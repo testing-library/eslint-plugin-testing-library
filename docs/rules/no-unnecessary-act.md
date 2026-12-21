@@ -34,7 +34,7 @@ import {
 	waitFor,
 	fireEvent,
 } from '@testing-library/react';
-// ^ act imported from 'react-dom/test-utils' will be reported too
+// ^ act from 'react-dom/test-utils' or 'react-test-renderer' is also checked
 import userEvent from '@testing-library/user-event';
 
 // ...
@@ -59,7 +59,7 @@ act(() => {
 ```js
 // ❌ wrapping empty callbacks in `act` is incorrect
 import { act } from '@testing-library/react';
-// ^ act imported from 'react-dom/test-utils' will be reported too
+// ^ act from 'react-dom/test-utils' or 'react-test-renderer' is also checked
 import userEvent from '@testing-library/user-event';
 
 // ...
