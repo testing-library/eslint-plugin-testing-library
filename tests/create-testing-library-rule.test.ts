@@ -424,6 +424,24 @@ ruleTester.run(rule.name, rule, {
     `,
 	],
 	invalid: [
+		{
+			code: `import tree from 'react-test-renderer';
+				const instance = tree.create(element).root;
+				instance.findByProps({ title: 'Save' });
+				other.findByProps('Save');
+				function useCustom(instance) { instance.findAllByType('button'); }
+				const unrelated = instance.props.tools;
+				unrelated.findByProps('Save');
+				let selected = instance;
+				selected = other;
+				selected.findByProps('Save');`,
+			errors: [
+				{ messageId: 'customQueryError', line: 4 },
+				{ messageId: 'customQueryError', line: 5 },
+				{ messageId: 'customQueryError', line: 7 },
+				{ messageId: 'customQueryError', line: 10 },
+			],
+		},
 		// Test Cases for Imports
 		{
 			code: `

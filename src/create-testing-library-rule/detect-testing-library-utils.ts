@@ -1,5 +1,6 @@
 import { ASTUtils } from '@typescript-eslint/utils';
 
+import { isTestRendererQuery } from './is-test-renderer-query';
 import {
 	findClosestVariableDeclaratorNode,
 	findImportSpecifier,
@@ -370,7 +371,7 @@ export function detectTestingLibraryUtils<
 		 */
 		const isQuery: IsQueryFn = (node) => {
 			const hasQueryPattern = /^(get|query|find)(All)?By.+$/.test(node.name);
-			if (!hasQueryPattern) {
+			if (!hasQueryPattern || isTestRendererQuery(node, context.sourceCode)) {
 				return false;
 			}
 
