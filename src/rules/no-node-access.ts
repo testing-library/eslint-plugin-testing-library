@@ -1,10 +1,12 @@
-import { ASTUtils } from '@typescript-eslint/utils';
+import { AST_NODE_TYPES, ASTUtils } from '@typescript-eslint/utils';
 
 import { createTestingLibraryRule } from '../create-testing-library-rule';
 import {
 	getDeepestIdentifierNode,
 	isLiteral,
 	isMemberExpression,
+	isObjectExpression,
+	isProperty,
 } from '../node-utils';
 import {
 	ALL_QUERIES_COMBINATIONS,
@@ -57,6 +59,50 @@ export default createTestingLibraryRule<Options, MessageIds>({
 	],
 
 	create(context, [{ allowContainerFirstChild = false }], helpers) {
+		function declaresDataProperty(
+			receiver: TSESTree.Node,
+			name: string
+		): boolean {
+			const seen = new Set<TSESTree.Node>();
+			let node = receiver;
+			while (!seen.has(node)) {
+				seen.add(node);
+				if (isObjectExpression(node)) {
+					return node.properties.some(
+						(property) =>
+							isProperty(property) &&
+							ASTUtils.getPropertyName(property) === name
+					);
+				}
+				if (
+					node.type === AST_NODE_TYPES.TSAsExpression ||
+					node.type === AST_NODE_TYPES.TSSatisfiesExpression
+				) {
+					node = node.expression;
+					continue;
+				}
+				if (!ASTUtils.isIdentifier(node)) return false;
+				const variable = ASTUtils.findVariable(
+					context.sourceCode.getScope(node),
+					node
+				);
+				const definition = variable?.defs[0];
+				if (
+					!variable ||
+					variable.defs.length !== 1 ||
+					!definition ||
+					!ASTUtils.isVariableDeclarator(definition.node) ||
+					definition.node.id !== definition.name ||
+					!definition.node.init ||
+					variable.references.some((ref) => ref.isWrite() && !ref.init)
+				) {
+					return false;
+				}
+				node = definition.node.init;
+			}
+			return false;
+		}
+
 		function showErrorForNodeAccess(node: TSESTree.MemberExpression) {
 			// This rule is so aggressive that can cause tons of false positives outside test files when Aggressive Reporting
 			// is enabled. Because of that, this rule will skip this mechanism and report only if some Testing Library package
@@ -91,6 +137,8 @@ export default createTestingLibraryRule<Options, MessageIds>({
 				) {
 					return;
 				}
+
+				if (declaresDataProperty(node.object, propertyName)) return;
 
 				context.report({
 					node,

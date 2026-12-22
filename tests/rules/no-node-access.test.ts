@@ -22,6 +22,19 @@ const SUPPORTED_TESTING_FRAMEWORKS = [
 
 ruleTester.run(rule.name, rule, {
 	valid: [
+		{
+			code: `import { screen } from '@testing-library/react';
+				const item = { children: [{ title: 'Cars' }], activeElement: current };
+				expect(item.children).toHaveLength(1);
+				expect(item.activeElement).toBe(current);
+				expect(screen.getByText(item.children[0].title)).toBeVisible();`,
+		},
+		{
+			code: `import '@testing-library/dom';
+				const item = { 'firstChild': 'Save' } as const;
+				const alias = item;
+				expect(alias.firstChild).toBe('Save');`,
+		},
 		...SUPPORTED_TESTING_FRAMEWORKS.flatMap<RuleValidTestCase>(
 			(testingFramework) => [
 				{
@@ -393,6 +406,20 @@ ruleTester.run(rule.name, rule, {
 		},
 	],
 	invalid: SUPPORTED_TESTING_FRAMEWORKS.flatMap((testingFramework) => [
+		{
+			code: `import { screen } from '${testingFramework}';
+				const item = { children: ['fixture'] };
+				function check(item) {
+					expect(item.children).toBeDefined();
+				}
+				let selection = { children: [] };
+				selection = screen.getByRole('button');
+				expect(selection.children).toHaveLength(1);`,
+			errors: [
+				{ line: 4, messageId: 'noNodeAccess' },
+				{ line: 8, messageId: 'noNodeAccess' },
+			],
+		},
 		{
 			settings: {
 				'testing-library/utils-module': 'test-utils',

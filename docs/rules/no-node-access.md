@@ -47,6 +47,12 @@ const button = buttonText.closest('button');
 Examples of **correct** code for this rule:
 
 ```js
+// These children belong to the test data.
+const menu = { children: ['Save', 'Cancel'] };
+expect(menu.children).toContain('Save');
+```
+
+```js
 import { screen } from '@testing-library/react';
 
 const button = screen.getByRole('button');
