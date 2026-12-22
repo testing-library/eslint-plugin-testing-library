@@ -52,6 +52,14 @@ const someButton = findMyButton(); // promise unhandled here
 Examples of **correct** code for this rule:
 
 ```js
+import { create } from 'react-test-renderer';
+
+// Test instance lookups are synchronous.
+const instance = create(element).root;
+expect(instance.findByType(Button).props.title).toBe('Save');
+```
+
+```js
 // `await` operator is correct
 const rows = await findAllByRole('row');
 

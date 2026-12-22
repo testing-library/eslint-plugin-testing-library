@@ -93,6 +93,36 @@ const ALL_ASYNC_COMBINATIONS_TO_TEST = [
 
 ruleTester.run(rule.name, rule, {
 	valid: [
+		{
+			code: `import renderer from 'react-test-renderer';
+				const tree = renderer.create(<Button />);
+				const instance = tree.root;
+				expect(instance.findByType(Button).props.title).toBe('Save');
+				expect(instance.findAllByProps({ disabled: true })).toHaveLength(0);`,
+		},
+		{
+			code: `import { create as mount } from 'react-test-renderer';
+				const { root } = mount(<Button />);
+				root.findByProps({ title: 'Save' }).findAllByType(Icon);`,
+		},
+		{
+			code: `import { screen as nativeScreen, render } from '@testing-library/react-native';
+				nativeScreen.getByText('Save').findByProps({ testID: 'icon' });
+				const { getByRole } = render(<Button />);
+				getByRole('button').findAllByType(Icon);`,
+		},
+		{
+			code: `const renderer = require('react-test-renderer');
+				renderer.create(element).root.findByType(Button);`,
+		},
+		{
+			code: `import * as native from '@testing-library/react-native';
+				const button = await native.screen.findByText('Save');
+				button.findByProps({ testID: 'icon' });
+				const buttons = native.within(button).getAllByRole('button');
+				buttons[0].findByType(Icon);
+				native.screen.UNSAFE_getByType(Button).findByProps({ testID: 'icon' });`,
+		},
 		// async queries declaration from render functions are valid
 		...createTestCase((query) => `const { ${query} } = render()`, {
 			isAsync: false,
