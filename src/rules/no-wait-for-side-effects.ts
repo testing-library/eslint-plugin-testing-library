@@ -233,15 +233,17 @@ export default createTestingLibraryRule<Options, MessageIds>({
 			isOnlyStatement: boolean
 		): TSESLint.RuleFix[] {
 			const sideEffectText = sourceCode.getText(sideEffectNode);
+			const endsWithSemicolon = sideEffectText.endsWith(';');
 
 			if (isOnlyStatement) {
-				// the side effect is the only statement: replace the whole `waitFor`
+				// the side effect is the only statement: replace the whole `waitFor`,
+				// and its semicolon too unless the side effect has none
 				const tokenAfter = sourceCode.getTokenAfter(targetNode);
 				return [
 					fixer.replaceTextRange(
 						[
 							targetNode.range[0],
-							tokenAfter?.value === ';'
+							endsWithSemicolon && tokenAfter?.value === ';'
 								? tokenAfter.range[1]
 								: targetNode.range[1],
 						],
@@ -256,7 +258,8 @@ export default createTestingLibraryRule<Options, MessageIds>({
 				tokenBeforeTarget.loc.end.line < targetNode.loc.start.line;
 			const targetLine = sourceCode.lines[targetNode.loc.start.line - 1];
 			const indent = targetLine?.match(/^\s*/)?.[0] ?? '';
-			const separator = targetStartsLine ? `\n${indent}` : ' ';
+			const lineSeparator = endsWithSemicolon ? ' ' : '; ';
+			const separator = targetStartsLine ? `\n${indent}` : lineSeparator;
 
 			// remove the side effect along with the spaces that follow it on the
 			// same line or, when it ends its line, the spaces before it
@@ -317,7 +320,10 @@ export default createTestingLibraryRule<Options, MessageIds>({
 							node.body.length === 1 &&
 							isExpressionStatement(targetNode.parent);
 
-						if (!isAloneOnItsLines(sideEffectNode)) {
+						if (
+							!isAloneOnItsLines(sideEffectNode) ||
+							(isOnlyStatement && !isAloneOnItsLines(targetNode.parent))
+						) {
 							return fixSideEffectSharingLine(
 								fixer,
 								sideEffectNode,

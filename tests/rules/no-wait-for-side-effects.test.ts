@@ -1369,6 +1369,64 @@ ruleTester.run(rule.name, rule, {
         fireEvent.click(button);
       `,
 				},
+				// no optional semicolons
+				{
+					code: `
+        import { waitFor, fireEvent } from '${testingFramework}';
+        test('no optional semicolons', async () => { await waitFor(() => { fireEvent.click(button); expect(spy).toHaveBeenCalled() }) })
+      `,
+					errors: [{ line: 3, column: 76, messageId: 'noSideEffectsWaitFor' }],
+					output: `
+        import { waitFor, fireEvent } from '${testingFramework}';
+        test('no optional semicolons', async () => { fireEvent.click(button); await waitFor(() => { expect(spy).toHaveBeenCalled() }) })
+      `,
+				},
+				{
+					code: `
+        import { waitFor, fireEvent } from '${testingFramework}';
+        test('no optional semicolons', async () => { await waitFor(() => { expect(spy).toHaveBeenCalled(); fireEvent.click(button) }) })
+      `,
+					errors: [{ line: 3, column: 108, messageId: 'noSideEffectsWaitFor' }],
+					output: `
+        import { waitFor, fireEvent } from '${testingFramework}';
+        test('no optional semicolons', async () => { fireEvent.click(button); await waitFor(() => { expect(spy).toHaveBeenCalled(); }) })
+      `,
+				},
+				{
+					code: `
+        import { waitFor, fireEvent } from '${testingFramework}';
+        test('no optional semicolons', async () => { await waitFor(() => { fireEvent.click(button) }) })
+      `,
+					errors: [{ line: 3, column: 76, messageId: 'noSideEffectsWaitFor' }],
+					output: `
+        import { waitFor, fireEvent } from '${testingFramework}';
+        test('no optional semicolons', async () => { fireEvent.click(button) })
+      `,
+				},
+				{
+					code: `
+        import { waitFor, fireEvent } from '${testingFramework}';
+        test('no optional semicolons', async () => { await waitFor(() => { fireEvent.click(button) }); expect(spy).toHaveBeenCalled() })
+      `,
+					errors: [{ line: 3, column: 76, messageId: 'noSideEffectsWaitFor' }],
+					output: `
+        import { waitFor, fireEvent } from '${testingFramework}';
+        test('no optional semicolons', async () => { fireEvent.click(button); expect(spy).toHaveBeenCalled() })
+      `,
+				},
+				{
+					code: `
+        import { waitFor, fireEvent } from '${testingFramework}';
+        test('no optional semicolons', async () => { await waitFor(() => {
+          fireEvent.click(button)
+        }); expect(spy).toHaveBeenCalled() })
+      `,
+					errors: [{ line: 4, column: 11, messageId: 'noSideEffectsWaitFor' }],
+					output: `
+        import { waitFor, fireEvent } from '${testingFramework}';
+        test('no optional semicolons', async () => { fireEvent.click(button); expect(spy).toHaveBeenCalled() })
+      `,
+				},
 				// comments next to the side effect are kept
 				{
 					code: `
