@@ -260,15 +260,14 @@ export default createTestingLibraryRule<Options, MessageIds>({
 
 			// remove the side effect along with the spaces that follow it on the
 			// same line or, when it ends its line, the spaces before it
+			const [start, end] = sideEffectNode.range;
+			const textBefore = sourceCode.text.slice(0, start);
+			const textAfter = sourceCode.text.slice(end);
 			const tokenAfter = sourceCode.getTokenAfter(sideEffectNode);
 			const removeRange: TSESTree.Range =
-				tokenAfter && tokenAfter.loc.start.line === sideEffectNode.loc.end.line
-					? [sideEffectNode.range[0], tokenAfter.range[0]]
-					: [
-							sourceCode.getTokenBefore(sideEffectNode)?.range[1] ??
-								sideEffectNode.range[0],
-							sideEffectNode.range[1],
-						];
+				tokenAfter?.loc.start.line === sideEffectNode.loc.end.line
+					? [start, end + textAfter.length - textAfter.trimStart().length]
+					: [textBefore.trimEnd().length, end];
 
 			return [
 				fixer.insertTextBefore(targetNode, sideEffectText + separator),

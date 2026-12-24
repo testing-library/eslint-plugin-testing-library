@@ -1358,7 +1358,47 @@ ruleTester.run(rule.name, rule, {
         })
       `,
 				},
-				// no autofix when \`waitFor\` is part of a bigger expression:
+				{
+					code: `
+        import { waitFor, fireEvent } from '${testingFramework}';
+        await waitFor(() => { fireEvent.click(button); })
+      `,
+					errors: [{ line: 3, column: 31, messageId: 'noSideEffectsWaitFor' }],
+					output: `
+        import { waitFor, fireEvent } from '${testingFramework}';
+        fireEvent.click(button);
+      `,
+				},
+				// comments next to the side effect are kept
+				{
+					code: `
+        import { waitFor, fireEvent } from '${testingFramework}';
+        await waitFor(() => { fireEvent.click(button); /* sent */ expect(spy).toHaveBeenCalled(); });
+      `,
+					errors: [{ line: 3, column: 31, messageId: 'noSideEffectsWaitFor' }],
+					output: `
+        import { waitFor, fireEvent } from '${testingFramework}';
+        fireEvent.click(button);
+        await waitFor(() => { /* sent */ expect(spy).toHaveBeenCalled(); });
+      `,
+				},
+				{
+					code: `
+        import { waitFor, fireEvent } from '${testingFramework}';
+        await waitFor(() => {
+          expect(b).toEqual('b'); /* open */ fireEvent.click(button);
+        });
+      `,
+					errors: [{ line: 4, column: 46, messageId: 'noSideEffectsWaitFor' }],
+					output: `
+        import { waitFor, fireEvent } from '${testingFramework}';
+        fireEvent.click(button);
+        await waitFor(() => {
+          expect(b).toEqual('b'); /* open */
+        });
+      `,
+				},
+				// no autofix when `waitFor` is part of a bigger expression:
 				// moving the side effect out would break the code or change it
 				...[
 					`const result = await waitFor(() => { fireEvent.click(button); expect(spy).toHaveBeenCalled(); });`,
