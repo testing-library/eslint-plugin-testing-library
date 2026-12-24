@@ -8,7 +8,7 @@
 
 ## Rule Details
 
-This rule disallows the usage of `render` (or a custom render function) in testing framework setup functions (`beforeEach` and `beforeAll`) in favor of moving `render` closer to test assertions.
+This rule disallows `render`, `renderHook`, and custom render functions in `beforeEach` and `beforeAll`. Render components and hooks inside each test to keep them close to their assertions.
 
 This rule reduces the amount of variable mutation, in particular avoiding nesting `beforeEach` functions. According to Kent C. Dodds, that results in vastly simpler test maintenance.
 
@@ -60,7 +60,20 @@ it('Should have bar', () => {
 });
 ```
 
+```js
+beforeEach(() => {
+	renderHook(() => useValue());
+});
+```
+
 Examples of **correct** code for this rule:
+
+```js
+it('returns the initial value', () => {
+	const { result } = renderHook(() => useValue());
+	expect(result.current).toBe(0);
+});
+```
 
 ```js
 it('Should have foo and bar', () => {
@@ -86,7 +99,7 @@ it('Should have foo and bar', () => {
 
 ## Options
 
-If you would like to allow the use of `render` (or a custom render function) in _either_ `beforeAll` or `beforeEach`, this can be configured using the option `allowTestingFrameworkSetupHook`. This may be useful if you have configured your tests to [skip auto cleanup](https://testing-library.com/docs/react-testing-library/setup#skipping-auto-cleanup). `allowTestingFrameworkSetupHook` is an enum that accepts either `"beforeAll"` or `"beforeEach"`.
+If you would like to allow the use of `render`, `renderHook`, or a custom render function in _either_ `beforeAll` or `beforeEach`, this can be configured using the option `allowTestingFrameworkSetupHook`. This may be useful if you have configured your tests to [skip auto cleanup](https://testing-library.com/docs/react-testing-library/setup#skipping-auto-cleanup). `allowTestingFrameworkSetupHook` is an enum that accepts either `"beforeAll"` or `"beforeEach"`.
 
 ```
    "testing-library/no-render-in-lifecycle": ["error", {"allowTestingFrameworkSetupHook": "beforeAll"}],

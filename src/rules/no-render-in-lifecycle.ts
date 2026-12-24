@@ -107,9 +107,9 @@ export default createTestingLibraryRule<Options, MessageIds>({
 					return;
 				}
 
-				const isRenderIdentifier = helpers.isRenderUtil(
-					callExpressionIdentifier
-				);
+				const isRenderIdentifier =
+					helpers.isRenderUtil(callExpressionIdentifier) ||
+					helpers.isRenderHookUtil(callExpressionIdentifier);
 
 				if (isRenderIdentifier) {
 					detectRenderWrapper(callExpressionIdentifier);

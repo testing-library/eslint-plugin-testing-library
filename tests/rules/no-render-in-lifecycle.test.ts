@@ -17,7 +17,7 @@ ruleTester.run(rule.name, rule, {
 			code: `
         import { renderHook } from '@testing-library/react';
 
-        beforeEach(() => {
+        it('renders a hook', () => {
           renderHook(() => useValue());
         });
       `,
@@ -113,6 +113,51 @@ ruleTester.run(rule.name, rule, {
 	],
 
 	invalid: [
+		...TESTING_FRAMEWORK_SETUP_HOOKS.map(
+			(setupHook) =>
+				({
+					code: `
+        import { renderHook } from '@testing-library/react';
+
+        ${setupHook}(() => {
+          renderHook(() => useValue());
+        });
+      `,
+					errors: [{ line: 5, column: 11, messageId: 'noRenderInSetup' }],
+				}) as const
+		),
+		{
+			code: `
+        import { renderHook as mountHook } from '@testing-library/react';
+
+        beforeEach(() => mountHook(() => useValue()));
+      `,
+			errors: [{ line: 4, column: 26, messageId: 'noRenderInSetup' }],
+		},
+		{
+			code: `
+        import { renderHook } from '@testing-library/react';
+
+        const setup = () => renderHook(() => useValue());
+        beforeAll(() => setup());
+      `,
+			errors: [{ line: 5, column: 25, messageId: 'noRenderInSetup' }],
+		},
+		...TESTING_FRAMEWORK_SETUP_HOOKS.map((allowedSetupHook) => {
+			const [disallowedHook] = TESTING_FRAMEWORK_SETUP_HOOKS.filter(
+				(setupHook) => setupHook !== allowedSetupHook
+			);
+			return {
+				code: `
+        import { renderHook } from '@testing-library/react';
+
+        ${allowedSetupHook}(() => renderHook(() => useValue()));
+        ${disallowedHook}(() => renderHook(() => useValue()));
+      `,
+				options: [{ allowTestingFrameworkSetupHook: allowedSetupHook }],
+				errors: [{ line: 5, messageId: 'noRenderInSetup' }],
+			} as const;
+		}),
 		...SUPPORTED_TESTING_FRAMEWORKS.flatMap((testingFramework) => [
 			...TESTING_FRAMEWORK_SETUP_HOOKS.map(
 				(setupHook) =>
