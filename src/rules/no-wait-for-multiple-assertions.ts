@@ -1,3 +1,5 @@
+import { AST_NODE_TYPES } from '@typescript-eslint/utils';
+
 import { createTestingLibraryRule } from '../create-testing-library-rule';
 import {
 	getPropertyIdentifierNode,
@@ -112,6 +114,50 @@ export default createTestingLibraryRule<Options, MessageIds>({
 						fix(fixer) {
 							const sourceCode = getSourceCode(context);
 
+							const { parent } = callExpressionNode;
+							const statement =
+								parent.type === AST_NODE_TYPES.AwaitExpression
+									? parent.parent
+									: parent;
+
+							// The assertion can only be moved after a `waitFor` which is a
+							// statement of its own, otherwise it ends up somewhere else
+							// (e.g. after a `return`) or breaks the syntax.
+							if (
+								statement?.type !== AST_NODE_TYPES.ExpressionStatement ||
+								(statement.parent.type !== AST_NODE_TYPES.Program &&
+									statement.parent.type !== AST_NODE_TYPES.BlockStatement)
+							) {
+								return null;
+							}
+
+							// Whole lines are moved, so they can't be shared with other code
+							const { start, end } = expressionStatement.loc;
+							const textBefore = sourceCode.lines[start.line - 1]?.slice(
+								0,
+								start.column
+							);
+							const textAfter =
+								sourceCode.lines[end.line - 1]?.slice(end.column) ?? '';
+							if (textBefore?.trim() || !/^\s*(\/\/.*)?$/.test(textAfter)) {
+								return null;
+							}
+
+							// Variables declared in the callback are not available outside
+							const [statementStart, statementEnd] = expressionStatement.range;
+							const usesLocalVariable = sourceCode
+								.getScope(node)
+								.variables.some((variable) =>
+									variable.references.some(
+										({ identifier }) =>
+											identifier.range[0] >= statementStart &&
+											identifier.range[1] <= statementEnd
+									)
+								);
+							if (usesLocalVariable) {
+								return null;
+							}
+
 							const lineStart = sourceCode.getIndexFromLoc({
 								line: expressionStatement.loc.start.line,
 								column: 0,
@@ -134,10 +180,7 @@ export default createTestingLibraryRule<Options, MessageIds>({
 
 							return [
 								fixer.removeRange([lineStart, lineEnd]),
-								fixer.insertTextAfter(
-									callExpressionNode,
-									`\n${indent}${statementText}`
-								),
+								fixer.insertTextAfter(statement, `\n${indent}${statementText}`),
 							];
 						},
 					});
