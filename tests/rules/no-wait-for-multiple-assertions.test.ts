@@ -411,5 +411,106 @@ ruleTester.run(rule.name, rule, {
         expect(window.fetch).toHaveBeenCalledWith('/foo'); // comment
       `,
 		},
+		{
+			code: `
+        return waitFor(() => {
+          expect(a).toEqual('a')
+          expect(a).toBeVisible()
+        })
+      `,
+			errors: [
+				{ line: 4, column: 11, messageId: 'noWaitForMultipleAssertion' },
+			],
+			output: null,
+		},
+		{
+			code: `
+        const t = () => waitFor(() => {
+          expect(a).toEqual('a')
+          expect(a).toBeVisible()
+        })
+      `,
+			errors: [
+				{ line: 4, column: 11, messageId: 'noWaitForMultipleAssertion' },
+			],
+			output: null,
+		},
+		{
+			code: `
+        await waitFor(() => {
+          expect(a).toEqual('a')
+          expect(a).toBeVisible()
+        }).then(done)
+      `,
+			errors: [
+				{ line: 4, column: 11, messageId: 'noWaitForMultipleAssertion' },
+			],
+			output: null,
+		},
+		{
+			code: `
+        if (ready) await waitFor(() => {
+          expect(a).toEqual('a')
+          expect(a).toBeVisible()
+        })
+      `,
+			errors: [
+				{ line: 4, column: 11, messageId: 'noWaitForMultipleAssertion' },
+			],
+			output: null,
+		},
+		{
+			code: `
+        await waitFor(() => {
+          const el = getByRole('button')
+          expect(el).toBeEnabled()
+          expect(el).toBeVisible()
+        })
+      `,
+			errors: [
+				{ line: 5, column: 11, messageId: 'noWaitForMultipleAssertion' },
+			],
+			output: null,
+		},
+		{
+			code: `
+        await waitFor(() => {
+          expect(a).toEqual('a')
+          expect(a).toBeVisible(); cleanup()
+        })
+      `,
+			errors: [
+				{ line: 4, column: 11, messageId: 'noWaitForMultipleAssertion' },
+			],
+			output: null,
+		},
+		{
+			code: `
+        await waitFor(() => { expect(a).toBe(1); expect(a).toBe(2); })
+      `,
+			errors: [
+				{ line: 2, column: 50, messageId: 'noWaitForMultipleAssertion' },
+			],
+			output: null,
+		},
+		{
+			code: `
+        await waitFor(() => {
+          expect(a).toEqual('a');
+          expect(a).toBeVisible();
+        });
+        done();
+      `,
+			errors: [
+				{ line: 4, column: 11, messageId: 'noWaitForMultipleAssertion' },
+			],
+			output: `
+        await waitFor(() => {
+          expect(a).toEqual('a');
+        });
+        expect(a).toBeVisible();
+        done();
+      `,
+		},
 	],
 });
