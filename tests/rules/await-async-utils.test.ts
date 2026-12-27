@@ -255,6 +255,18 @@ ruleTester.run(rule.name, rule, {
 		...ASYNC_UTILS.map<RuleValidTestCase>((asyncUtil) => ({
 			code: `
         import { ${asyncUtil} } from '${testingFramework}';
+        test('${asyncUtil} util handled through TypeScript assertions is valid', async () => {
+          await (${asyncUtil}(callback) as Promise<void>);
+          await (${asyncUtil}(callback) satisfies Promise<void>);
+          await ${asyncUtil}(callback)!;
+          const promise = ${asyncUtil}(callback) as Promise<void>;
+          await promise!;
+        });
+      `,
+		})),
+		...ASYNC_UTILS.map<RuleValidTestCase>((asyncUtil) => ({
+			code: `
+        import { ${asyncUtil} } from '${testingFramework}';
         test('${asyncUtil} util used in Promise.allSettled + await expression is valid', async () => {
           await Promise.allSettled([
             ${asyncUtil}(callback1),
