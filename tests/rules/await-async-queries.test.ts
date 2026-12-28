@@ -727,5 +727,233 @@ ruleTester.run(rule.name, rule, {
       })
     `,
 		},
+		{
+			name: 'autofix: query chained to a custom scope',
+			code: `
+      import { screen, within } from '@testing-library/react'
+
+      test("An example test", async () => {
+        within(form).findByText('foo');
+      });
+      `,
+			errors: [{ messageId: 'awaitAsyncQuery' }],
+			output: `
+      import { screen, within } from '@testing-library/react'
+
+      test("An example test", async () => {
+        await within(form).findByText('foo');
+      });
+      `,
+		},
+		{
+			name: 'autofix: member of the resolved element',
+			code: `
+      import { screen, within } from '@testing-library/react'
+
+      test("An example test", async () => {
+        screen.findByText('foo').click();
+      });
+      `,
+			errors: [{ messageId: 'awaitAsyncQuery' }],
+			output: `
+      import { screen, within } from '@testing-library/react'
+
+      test("An example test", async () => {
+        (await screen.findByText('foo')).click();
+      });
+      `,
+		},
+		{
+			name: 'autofix: member of the resolved element from a custom scope',
+			code: `
+      import { screen, within } from '@testing-library/react'
+
+      test("An example test", async () => {
+        expect(within(form).findByText('foo').textContent).toBe('foo');
+      });
+      `,
+			errors: [{ messageId: 'awaitAsyncQuery' }],
+			output: `
+      import { screen, within } from '@testing-library/react'
+
+      test("An example test", async () => {
+        expect((await within(form).findByText('foo')).textContent).toBe('foo');
+      });
+      `,
+		},
+		{
+			name: 'autofix: optional chaining and non-null assertion',
+			code: `
+      import { screen, within } from '@testing-library/react'
+
+      test("An example test", async () => {
+        screen.findByText('foo')?.click();
+        screen.findByText('foo')!.click();
+      });
+      `,
+			errors: [
+				{ messageId: 'awaitAsyncQuery' },
+				{ messageId: 'awaitAsyncQuery' },
+			],
+			output: `
+      import { screen, within } from '@testing-library/react'
+
+      test("An example test", async () => {
+        (await screen.findByText('foo'))?.click();
+        (await screen.findByText('foo'))!.click();
+      });
+      `,
+		},
+		{
+			name: 'autofix: member of a variable holding the promise',
+			code: `
+      import { screen, within } from '@testing-library/react'
+
+      test("An example test", async () => {
+        const elements = screen.findAllByText('foo');
+        elements[0].click();
+      });
+      `,
+			errors: [{ messageId: 'awaitAsyncQuery' }],
+			output: `
+      import { screen, within } from '@testing-library/react'
+
+      test("An example test", async () => {
+        const elements = screen.findAllByText('foo');
+        (await elements)[0].click();
+      });
+      `,
+		},
+		{
+			name: 'autofix: shorthand property',
+			code: `
+      import { screen, within } from '@testing-library/react'
+
+      test("An example test", async () => {
+        const element = screen.findByText('foo');
+        doSomething({ element });
+      });
+      `,
+			errors: [{ messageId: 'awaitAsyncQuery' }],
+			output: `
+      import { screen, within } from '@testing-library/react'
+
+      test("An example test", async () => {
+        const element = screen.findByText('foo');
+        doSomething({ element: await element });
+      });
+      `,
+		},
+		{
+			name: 'autofix: destructured result',
+			code: `
+      import { screen, within } from '@testing-library/react'
+
+      test("An example test", async () => {
+        const [element] = screen.findAllByText('foo');
+        element.click();
+      });
+      `,
+			errors: [{ messageId: 'awaitAsyncQuery' }],
+			output: `
+      import { screen, within } from '@testing-library/react'
+
+      test("An example test", async () => {
+        const [element] = await screen.findAllByText('foo');
+        element.click();
+      });
+      `,
+		},
+		{
+			name: 'autofix: reassigned variable',
+			code: `
+      import { screen, within } from '@testing-library/react'
+
+      test("An example test", async () => {
+        let element = screen.findByText('foo');
+        element.click();
+        element = screen.getByText('bar');
+      });
+      `,
+			errors: [{ messageId: 'awaitAsyncQuery' }],
+			output: `
+      import { screen, within } from '@testing-library/react'
+
+      test("An example test", async () => {
+        let element = await screen.findByText('foo');
+        element.click();
+        element = screen.getByText('bar');
+      });
+      `,
+		},
+		{
+			name: 'autofix: only the usages that are not handled',
+			code: `
+      import { screen, within } from '@testing-library/react'
+
+      test("An example test", async () => {
+        const element = screen.findByText('foo');
+        await element;
+        expect(element).toBeVisible();
+      });
+      `,
+			errors: [{ messageId: 'awaitAsyncQuery' }],
+			output: `
+      import { screen, within } from '@testing-library/react'
+
+      test("An example test", async () => {
+        const element = screen.findByText('foo');
+        await element;
+        expect(await element).toBeVisible();
+      });
+      `,
+		},
+		{
+			name: 'autofix: member of the resolved element without semicolons',
+			code: `
+      import { screen } from '@testing-library/react'
+
+      test("An example test", async () => {
+        render()
+        screen.findByText('foo').click()
+        const button = screen.findByText('bar')
+        button.click()
+      })
+      `,
+			errors: [
+				{ messageId: 'awaitAsyncQuery', line: 6 },
+				{ messageId: 'awaitAsyncQuery', line: 7 },
+			],
+			output: `
+      import { screen } from '@testing-library/react'
+
+      test("An example test", async () => {
+        render()
+        ;(await screen.findByText('foo')).click()
+        const button = screen.findByText('bar')
+        ;(await button).click()
+      })
+      `,
+		},
+		{
+			name: 'autofix: member of the result of a wrapper',
+			code: `
+      import { screen, within } from '@testing-library/react'
+
+      test("An example test", async () => {
+        const findFoo = () => screen.findByText('foo');
+        findFoo().click();
+      });
+      `,
+			errors: [{ messageId: 'asyncQueryWrapper' }],
+			output: `
+      import { screen, within } from '@testing-library/react'
+
+      test("An example test", async () => {
+        const findFoo = () => screen.findByText('foo');
+        (await findFoo()).click();
+      });
+      `,
+		},
 	],
 });
