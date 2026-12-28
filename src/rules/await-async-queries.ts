@@ -8,10 +8,11 @@ import {
 	getFunctionName,
 	getInnermostReturningFunction,
 	getVariableReferences,
-	isMemberExpression,
 	isPromiseHandled,
 } from '../node-utils';
+import { getSourceCode } from '../utils';
 import { addAsyncToFunctionFix } from '../utils/add-async-to-function-fix';
+import { insertAwaitFix } from '../utils/insert-await-fix';
 
 import type { TSESTree } from '@typescript-eslint/utils';
 
@@ -46,6 +47,7 @@ export default createTestingLibraryRule<Options, MessageIds>({
 	defaultOptions: [],
 
 	create(context, _, helpers) {
+		const sourceCode = getSourceCode(context);
 		const functionWrappersNames: string[] = [];
 
 		function detectAsyncQueryWrapper(node: TSESTree.Identifier) {
@@ -89,18 +91,7 @@ export default createTestingLibraryRule<Options, MessageIds>({
 								node: identifierNode,
 								messageId: 'awaitAsyncQuery',
 								data: { name: identifierNode.name },
-								fix: (fixer) => {
-									if (
-										isMemberExpression(identifierNode.parent) &&
-										ASTUtils.isIdentifier(identifierNode.parent.object)
-									) {
-										return fixer.insertTextBefore(
-											identifierNode.parent,
-											'await '
-										);
-									}
-									return fixer.insertTextBefore(identifierNode, 'await ');
-								},
+								fix: (fixer) => insertAwaitFix(fixer, sourceCode, node),
 							});
 							return;
 						}
@@ -109,22 +100,33 @@ export default createTestingLibraryRule<Options, MessageIds>({
 					// check references usages of async query:
 					//  const promise = findByRole('button')
 					//  const element = await promise
-					for (const reference of references) {
-						if (
-							ASTUtils.isIdentifier(reference.identifier) &&
-							!isPromiseHandled(reference.identifier)
-						) {
-							context.report({
-								node: identifierNode,
-								messageId: 'awaitAsyncQuery',
-								data: { name: identifierNode.name },
-								fix: (fixer) =>
-									references.map((ref) =>
-										fixer.insertTextBefore(ref.identifier, 'await ')
-									),
-							});
-							return;
-						}
+					const unhandledUsages = references
+						.map((reference) => reference.identifier)
+						.filter(ASTUtils.isIdentifier)
+						.filter((usage) => !isPromiseHandled(usage));
+
+					if (unhandledUsages.length > 0) {
+						// The usages can't be awaited if the variable holds something else:
+						//  const [element] = findAllByRole('button')
+						//  let element = findByRole('button'); element = null
+						const shouldAwaitDeclaration =
+							(ASTUtils.isVariableDeclarator(
+								closestCallExpressionNode.parent
+							) &&
+								!ASTUtils.isIdentifier(closestCallExpressionNode.parent.id)) ||
+							references.some((reference) => reference.isWrite());
+
+						context.report({
+							node: identifierNode,
+							messageId: 'awaitAsyncQuery',
+							data: { name: identifierNode.name },
+							fix: (fixer) =>
+								shouldAwaitDeclaration
+									? insertAwaitFix(fixer, sourceCode, node)
+									: unhandledUsages.map((usage) =>
+											insertAwaitFix(fixer, sourceCode, usage)
+										),
+						});
 					}
 				} else if (
 					functionWrappersNames.includes(identifierNode.name) &&
@@ -141,33 +143,9 @@ export default createTestingLibraryRule<Options, MessageIds>({
 
 							if (!functionExpression) return null;
 
-							let IdentifierNodeFixer;
-							if (isMemberExpression(identifierNode.parent)) {
-								/**
-								 * If the wrapper is a property of an object,
-								 * add 'await' before the object, e.g.:
-								 * const obj = { wrapper: () => screen.findByText(/foo/i) };
-								 * await obj.wrapper();
-								 */
-								IdentifierNodeFixer = fixer.insertTextBefore(
-									identifierNode.parent,
-									'await '
-								);
-							} else {
-								/**
-								 * Add 'await' before the wrapper function, e.g.:
-								 * const wrapper = () => screen.findByText(/foo/i);
-								 * await wrapper();
-								 */
-								IdentifierNodeFixer = fixer.insertTextBefore(
-									identifierNode,
-									'await '
-								);
-							}
-
 							return addAsyncToFunctionFix(
 								fixer,
-								IdentifierNodeFixer,
+								insertAwaitFix(fixer, sourceCode, node),
 								functionExpression
 							);
 						},
