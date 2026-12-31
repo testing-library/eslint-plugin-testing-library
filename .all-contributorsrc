@@ -779,6 +779,17 @@
         "code",
         "test"
       ]
+    },
+    {
+      "login": "jpranincorin",
+      "name": "jpranincorin",
+      "avatar_url": "https://avatars.githubusercontent.com/u/196853900?v=4",
+      "profile": "https://github.com/jpranincorin",
+      "contributions": [
+        "code",
+        "test",
+        "doc"
+      ]
     }
   ],
   "contributorsPerLine": 7,
