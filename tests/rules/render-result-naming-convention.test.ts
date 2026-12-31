@@ -12,6 +12,15 @@ const SUPPORTED_TESTING_FRAMEWORKS = [
 
 ruleTester.run(rule.name, rule, {
 	valid: [
+		{
+			code: `
+        import { renderHook } from '@testing-library/react';
+
+        test('returns a hook result', () => {
+          const hook = renderHook(() => useValue());
+        });
+      `,
+		},
 		...SUPPORTED_TESTING_FRAMEWORKS.flatMap((testingFramework) => [
 			{
 				code: `

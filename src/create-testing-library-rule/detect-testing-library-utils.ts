@@ -22,6 +22,7 @@ import {
 	ASYNC_UTILS,
 	DEBUG_UTILS,
 	PRESENCE_MATCHERS,
+	resolveToTestingLibraryFn,
 	USER_EVENT_MODULE,
 } from '../utils';
 import {
@@ -85,6 +86,7 @@ type IsUserEventMethodFn = (
 	userEventSetupVars?: Set<string>
 ) => boolean;
 type IsRenderUtilFn = (node: TSESTree.Identifier) => boolean;
+type IsRenderHookUtilFn = (node: TSESTree.Identifier) => boolean;
 type IsCreateEventUtil = (
 	node: TSESTree.CallExpression | TSESTree.Identifier
 ) => boolean;
@@ -131,6 +133,7 @@ export interface DetectionHelpers {
 	isFireEventMethod: IsFireEventMethodFn;
 	isUserEventMethod: IsUserEventMethodFn;
 	isRenderUtil: IsRenderUtilFn;
+	isRenderHookUtil: IsRenderHookUtilFn;
 	isCreateEventUtil: IsCreateEventUtil;
 	isRenderVariableDeclarator: IsRenderVariableDeclaratorFn;
 	isDebugUtil: IsDebugUtilFn;
@@ -148,6 +151,7 @@ const FIRE_EVENT_NAME = 'fireEvent';
 const CREATE_EVENT_NAME = 'createEvent';
 const USER_EVENT_NAME = 'userEvent';
 const RENDER_NAME = 'render';
+const RENDER_HOOK_NAME = 'renderHook';
 
 export type DetectionOptions = {
 	/**
@@ -622,6 +626,38 @@ export function detectTestingLibraryUtils<
 			return false;
 		};
 
+		function matchesRenderUtil(
+			node: TSESTree.Identifier,
+			matchesName: (name: string, originalName?: string) => boolean
+		): boolean {
+			// Resolve direct calls by binding, even when another Testing Library
+			// module was imported first or the alias is itself a utility name.
+			if (isCallExpression(node.parent) && node.parent.callee === node) {
+				const originalName = resolveToTestingLibraryFn(
+					node.parent,
+					context
+				)?.original;
+
+				return (
+					(Boolean(originalName) || isAggressiveModuleReportingEnabled()) &&
+					matchesName(node.name, originalName ?? undefined)
+				);
+			}
+
+			// A member or argument must not inherit the callee's alias.
+			return isPotentialTestingLibraryFunction(node, (name) =>
+				matchesName(name)
+			);
+		}
+
+		const isRenderHookName = (
+			identifierNodeName: string,
+			originalNodeName?: string
+		) => (originalNodeName ?? identifierNodeName) === RENDER_HOOK_NAME;
+
+		const isRenderHookUtil: IsRenderHookUtilFn = (node) =>
+			matchesRenderUtil(node, isRenderHookName);
+
 		/**
 		 * Determines whether a given node is a valid render util or not.
 		 *
@@ -629,32 +665,31 @@ export function detectTestingLibraryUtils<
 		 * the name matches with a valid "render" option, and the node is coming
 		 * from Testing Library module. This depends on:
 		 *
-		 * - Aggressive render reporting: if enabled, then every node name
-		 * containing "render" will be assumed as Testing Library render util.
-		 * Otherwise, it means `custom-modules` has been set up, so only those nodes
-		 * named as "render" or some of the `custom-modules` options will be
-		 * considered as Testing Library render util.
+		 * - `renderHook` is detected separately, including when aliased.
+		 * - Aggressive render reporting: if enabled, any name containing "render"
+		 * is considered a render util. Otherwise, only "render" and the names
+		 * configured in `custom-renders` are considered.
 		 * - Aggressive module reporting: if enabled, then it doesn't matter from
 		 * where the given node was imported from as it will be considered part of
 		 * Testing Library. Otherwise, it means `custom-module` has been set up, so
 		 * only those nodes coming from Testing Library will be considered as valid.
 		 */
 		const isRenderUtil: IsRenderUtilFn = (node) =>
-			isPotentialTestingLibraryFunction(
-				node,
-				(identifierNodeName, originalNodeName) => {
-					if (isAggressiveRenderReportingEnabled()) {
-						return identifierNodeName.toLowerCase().includes(RENDER_NAME);
-					}
-
-					return [RENDER_NAME, ...getCustomRenders()].some(
-						(validRenderName) =>
-							validRenderName === identifierNodeName ||
-							(Boolean(originalNodeName) &&
-								validRenderName === originalNodeName)
-					);
+			matchesRenderUtil(node, (identifierNodeName, originalNodeName) => {
+				if (isRenderHookName(identifierNodeName, originalNodeName)) {
+					return false;
 				}
-			);
+
+				if (isAggressiveRenderReportingEnabled()) {
+					return identifierNodeName.toLowerCase().includes(RENDER_NAME);
+				}
+
+				return [RENDER_NAME, ...getCustomRenders()].some(
+					(validRenderName) =>
+						validRenderName === identifierNodeName ||
+						(Boolean(originalNodeName) && validRenderName === originalNodeName)
+				);
+			});
 
 		const isCreateEventUtil: IsCreateEventUtil = (node) => {
 			const isCreateEventCallback = (
@@ -805,6 +840,7 @@ export function detectTestingLibraryUtils<
 				isAsyncUtil(node) ||
 				isQuery(node) ||
 				isRenderUtil(node) ||
+				isRenderHookUtil(node) ||
 				isFireEventMethod(node) ||
 				isUserEventMethod(node) ||
 				isActUtil(node) ||
@@ -1018,6 +1054,7 @@ export function detectTestingLibraryUtils<
 			isFireEventMethod,
 			isUserEventMethod,
 			isRenderUtil,
+			isRenderHookUtil,
 			isCreateEventUtil,
 			isRenderVariableDeclarator,
 			isDebugUtil,

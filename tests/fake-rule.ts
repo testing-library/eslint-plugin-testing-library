@@ -18,6 +18,7 @@ type MessageIds =
 	| 'presenceAssertError'
 	| 'queryByError'
 	| 'renderError'
+	| 'renderHookError'
 	| 'userEventError';
 
 export default createTestingLibraryRule<Options, MessageIds>({
@@ -38,6 +39,7 @@ export default createTestingLibraryRule<Options, MessageIds>({
 		messages: {
 			fakeError: 'fake error reported',
 			renderError: 'some error related to render util reported',
+			renderHookError: 'some error related to renderHook util reported',
 			asyncUtilError:
 				'some error related to {{ utilName }} async util reported',
 			getByError: 'some error related to getBy reported',
@@ -56,6 +58,10 @@ export default createTestingLibraryRule<Options, MessageIds>({
 			// force "render" to be reported
 			if (helpers.isRenderUtil(node)) {
 				return context.report({ node, messageId: 'renderError' });
+			}
+
+			if (helpers.isRenderHookUtil(node)) {
+				return context.report({ node, messageId: 'renderHookError' });
 			}
 
 			// force async utils to be reported

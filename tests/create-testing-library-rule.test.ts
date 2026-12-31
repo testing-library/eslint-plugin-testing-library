@@ -192,6 +192,25 @@ ruleTester.run(rule.name, rule, {
       `,
 		},
 
+		// Test Cases for renderHook
+		{
+			settings: { 'testing-library/utils-module': 'off' },
+			code: `
+      import { screen } from '@testing-library/react'
+      import { renderHook } from 'somewhere-else'
+
+      renderHook(() => useValue())
+      `,
+		},
+		{
+			settings: { 'testing-library/custom-renders': 'off' },
+			code: `
+      import { cleanup as renderHook } from '@testing-library/react'
+
+      renderHook()
+      `,
+		},
+
 		// Test Cases for presence/absence assertions
 		// cases: asserts not related to presence/absence
 		'expect(element).toBeDisabled()',
@@ -727,6 +746,70 @@ ruleTester.run(rule.name, rule, {
       const utils = render();
       `,
 			errors: [{ line: 7, column: 21, messageId: 'renderError' }],
+		},
+
+		// Test Cases for renderHook
+		{
+			code: `
+      import { render, renderHook } from '@testing-library/react'
+
+      renderHook(() => useValue())
+      render(<Component />)
+      `,
+			errors: [
+				{ line: 4, column: 7, messageId: 'renderHookError' },
+				{ line: 5, column: 7, messageId: 'renderError' },
+			],
+		},
+		{
+			code: `
+      import userEvent from '@testing-library/user-event'
+      import { renderHook as renderValue } from '@testing-library/react'
+
+      renderValue(useValue)
+      `,
+			errors: [{ line: 5, column: 7, messageId: 'renderHookError' }],
+		},
+		{
+			settings: { 'testing-library/utils-module': 'off' },
+			code: `
+      import { renderHook as mountHook, render as renderHook } from '@testing-library/react'
+
+      mountHook(useValue)
+      renderHook(<Component />)
+      `,
+			errors: [
+				{ line: 4, column: 7, messageId: 'renderHookError' },
+				{ line: 5, column: 7, messageId: 'renderError' },
+			],
+		},
+		{
+			settings: {
+				'testing-library/utils-module': 'off',
+				'testing-library/custom-renders': 'off',
+			},
+			code: `
+      import * as rtl from '@testing-library/react'
+
+      rtl.renderHook(() => useValue())
+      `,
+			errors: [{ line: 4, column: 11, messageId: 'renderHookError' }],
+		},
+		{
+			settings: {
+				'testing-library/utils-module': 'test-utils',
+				'testing-library/custom-renders': ['renderHookWithProviders'],
+			},
+			code: `
+      import { renderHook as mountHook, renderHookWithProviders } from 'test-utils'
+
+      mountHook(() => useValue())
+      renderHookWithProviders(<Component />)
+      `,
+			errors: [
+				{ line: 4, column: 7, messageId: 'renderHookError' },
+				{ line: 5, column: 7, messageId: 'renderError' },
+			],
 		},
 
 		// Test Cases for presence/absence assertions

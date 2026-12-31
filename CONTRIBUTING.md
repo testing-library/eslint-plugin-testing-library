@@ -85,6 +85,7 @@ This new `helpers` available in the `create` of the rule gives you access to a b
 - `isFireEventMethod`
 - `isUserEventMethod`
 - `isRenderUtil`
+- `isRenderHookUtil`
 - `isRenderVariableDeclarator`
 - `isDebugUtil`
 - `isPresenceAssert`

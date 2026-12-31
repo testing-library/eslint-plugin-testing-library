@@ -337,6 +337,18 @@ const invalidStrictTestCases: RuleInvalidTestCase[] =
 	]);
 
 const invalidTestCases: RuleInvalidTestCase[] = [
+	{
+		code: `
+      import { act, renderHook } from '@testing-library/react'
+
+      test('unnecessary act around a hook', () => {
+        act(() => renderHook(() => useValue()))
+      })
+      `,
+		errors: [
+			{ messageId: 'noUnnecessaryActTestingLibraryUtil', line: 5, column: 9 },
+		],
+	},
 	...SUPPORTED_TESTING_FRAMEWORKS.map(
 		([testingFramework, shortName]) =>
 			({
