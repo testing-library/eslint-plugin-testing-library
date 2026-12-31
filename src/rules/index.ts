@@ -1,3 +1,4 @@
+import advanceTimersWithFakeTimers from './advance-timers-with-fake-timers';
 import awaitAsyncEvents from './await-async-events';
 import awaitAsyncQueries from './await-async-queries';
 import awaitAsyncUtils from './await-async-utils';
@@ -29,6 +30,7 @@ import preferUserEventSetup from './prefer-user-event-setup';
 import renderResultNamingConvention from './render-result-naming-convention';
 
 export const rules = {
+	'advance-timers-with-fake-timers': advanceTimersWithFakeTimers,
 	'await-async-events': awaitAsyncEvents,
 	'await-async-queries': awaitAsyncQueries,
 	'await-async-utils': awaitAsyncUtils,
