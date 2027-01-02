@@ -40,7 +40,7 @@ Examples of **correct** code for this rule:
 
 ```js
 const foo = async () => {
-	await waitFor(() => expect(window.fetch).toHaveBeenCalledTimes(1);
+	await waitFor(() => expect(window.fetch).toHaveBeenCalledTimes(1));
 	expect(window.fetch).toHaveBeenCalledWith('/foo');
 
 	// or
