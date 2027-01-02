@@ -193,6 +193,26 @@ export function isPromiseAllSettled(node: TSESTree.CallExpression): boolean {
 	);
 }
 
+const isTypeAssertion = ASTUtils.isNodeOfTypes([
+	AST_NODE_TYPES.TSAsExpression,
+	AST_NODE_TYPES.TSNonNullExpression,
+	AST_NODE_TYPES.TSSatisfiesExpression,
+	AST_NODE_TYPES.TSTypeAssertion,
+]);
+
+/**
+ * Gets the outermost TypeScript assertion wrapping a given node, or the node
+ * itself if there is none.
+ *
+ * These assertions don't exist at runtime, so they don't affect how a promise
+ * is handled, e.g.: `await (promise as Promise<Foo>)` or `await promise!`
+ */
+function skipTypeAssertions(node: TSESTree.Node): TSESTree.Node {
+	return node.parent && isTypeAssertion(node.parent)
+		? skipTypeAssertions(node.parent)
+		: node;
+}
+
 /**
  * Determines whether a given node belongs to handled `Promise.all` or `Promise.allSettled`
  * array expression.
@@ -204,12 +224,13 @@ export function isPromisesArrayResolved(node: TSESTree.Node): boolean {
 		return false;
 	}
 
+	const { parent } = skipTypeAssertions(closestCallExpression);
+
 	return (
-		!!closestCallExpression.parent &&
-		isArrayExpression(closestCallExpression.parent) &&
-		isCallExpression(closestCallExpression.parent.parent) &&
-		(isPromiseAll(closestCallExpression.parent.parent) ||
-			isPromiseAllSettled(closestCallExpression.parent.parent))
+		!!parent &&
+		isArrayExpression(parent) &&
+		isCallExpression(parent.parent) &&
+		(isPromiseAll(parent.parent) || isPromiseAllSettled(parent.parent))
 	);
 }
 
@@ -236,9 +257,10 @@ export function isPromiseHandled(nodeIdentifier: TSESTree.Identifier): boolean {
 			? null
 			: getRootExpression(closestCallExpressionNode);
 
-	const suspiciousNodes = [nodeIdentifier, callRootExpression].filter(
-		(node): node is NonNullable<typeof node> => node != null
-	);
+	const suspiciousNodes = [
+		skipTypeAssertions(nodeIdentifier),
+		callRootExpression,
+	].filter((node): node is NonNullable<typeof node> => node != null);
 
 	return suspiciousNodes.some((node) => {
 		if (!node.parent) return false;
@@ -287,6 +309,10 @@ function getRootExpression(
 				: expression;
 
 		case AST_NODE_TYPES.ChainExpression:
+		case AST_NODE_TYPES.TSAsExpression:
+		case AST_NODE_TYPES.TSNonNullExpression:
+		case AST_NODE_TYPES.TSSatisfiesExpression:
+		case AST_NODE_TYPES.TSTypeAssertion:
 			return getRootExpression(parent);
 
 		default:
@@ -298,6 +324,11 @@ export function getVariableReferences(
 	context: TSESLint.RuleContext<string, unknown[]>,
 	node: TSESTree.Node
 ): TSESLint.Scope.Reference[] {
+	// const promise = findByText('foo') as Promise<HTMLElement>
+	if (isTypeAssertion(node)) {
+		return node.parent ? getVariableReferences(context, node.parent) : [];
+	}
+
 	if (ASTUtils.isVariableDeclarator(node)) {
 		return getDeclaredVariables(context, node)[0]?.references?.slice(1) ?? [];
 	}

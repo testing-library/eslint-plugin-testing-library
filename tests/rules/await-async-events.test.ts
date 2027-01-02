@@ -294,6 +294,19 @@ ruleTester.run(rule.name, rule, {
 			...USER_EVENT_ASYNC_FUNCTIONS.map((eventMethod) => ({
 				code: `
         import userEvent from '${testingFramework}'
+        test('promise from event method handled through TypeScript assertions is valid', async () => {
+          await (userEvent.${eventMethod}(getByLabelText('username')) as Promise<void>)
+          await (userEvent.${eventMethod}(getByLabelText('username')) satisfies Promise<void>)
+          await userEvent.${eventMethod}(getByLabelText('username'))!
+          const promise = userEvent.${eventMethod}(getByLabelText('username')) as Promise<void>
+          await promise!
+        })
+        `,
+				options: [{ eventModule: 'userEvent' }] as const,
+			})),
+			...USER_EVENT_ASYNC_FUNCTIONS.map((eventMethod) => ({
+				code: `
+        import userEvent from '${testingFramework}'
         test('await promise from event method is valid', async () => {
           await userEvent.${eventMethod}(getByLabelText('username'))
         })

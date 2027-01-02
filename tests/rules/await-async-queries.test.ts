@@ -233,6 +233,48 @@ ruleTester.run(rule.name, rule, {
       `
 		),
 
+		// async queries are valid when wrapped within TypeScript assertions + await operator
+		...createTestCase(
+			(query) => `
+        await (${query}('foo') as Promise<HTMLElement>)
+        await (${query}('foo') satisfies Promise<HTMLElement>)
+        await ${query}('foo')!
+      `
+		),
+		{
+			// angle-bracket assertions can't be parsed in files allowing JSX
+			filename: 'MyComponent.test.ts',
+			code: createTestCode({
+				code: `await (<Promise<HTMLElement>>findByText('foo'))`,
+				testingFramework: '@testing-library/react',
+			}),
+		},
+
+		// async queries are valid when wrapped within TypeScript assertions + then method
+		...createTestCase(
+			(query) => `(${query}('foo') as Promise<HTMLElement>).then()`
+		),
+
+		// async queries are valid when wrapped within TypeScript assertions + Promise.all
+		...createTestCase(
+			(query) => `
+        await Promise.all([
+          ${query}('foo') as Promise<HTMLElement>,
+          ${query}('bar')!,
+        ]);
+      `
+		),
+
+		// async queries are valid when saved in a variable using TypeScript assertions
+		...createTestCase(
+			(query) => `
+        const foo = ${query}('foo') as Promise<HTMLElement>
+        await foo
+        const bar = ${query}('bar')
+        await bar!
+      `
+		),
+
 		// async queries are valid with promise returned in arrow function
 		...createTestCase(
 			(query) => `const anArrowFunction = () => ${query}('foo')`
@@ -446,6 +488,64 @@ ruleTester.run(rule.name, rule, {
       `,
 			}))
 		),
+		...ALL_ASYNC_COMBINATIONS_TO_TEST.map<RuleInvalidTestCase>((query) => ({
+			code: `// async queries within TypeScript assertions without await operator are not valid
+      import { render } from '@testing-library/react'
+
+      test("An example test", async () => {
+        const foo = screen.${query}('foo') as unknown as HTMLElement
+        screen.${query}('bar')!
+      });
+      `,
+			errors: [
+				{
+					messageId: 'awaitAsyncQuery',
+					line: 5,
+					column: 28,
+					data: { name: query },
+				},
+				{
+					messageId: 'awaitAsyncQuery',
+					line: 6,
+					column: 16,
+					data: { name: query },
+				},
+			],
+			output: `// async queries within TypeScript assertions without await operator are not valid
+      import { render } from '@testing-library/react'
+
+      test("An example test", async () => {
+        const foo = await screen.${query}('foo') as unknown as HTMLElement
+        await screen.${query}('bar')!
+      });
+      `,
+		})),
+		...ALL_ASYNC_COMBINATIONS_TO_TEST.map<RuleInvalidTestCase>((query) => ({
+			code: `// async queries saved in a variable using TypeScript assertions without await operator are not valid
+      import { render } from '@testing-library/react'
+
+      test("An example test", async () => {
+        const foo = screen.${query}('foo') as Promise<HTMLElement>
+        expect(foo).toBeVisible()
+      });
+      `,
+			errors: [
+				{
+					messageId: 'awaitAsyncQuery',
+					line: 5,
+					column: 28,
+					data: { name: query },
+				},
+			],
+			output: `// async queries saved in a variable using TypeScript assertions without await operator are not valid
+      import { render } from '@testing-library/react'
+
+      test("An example test", async () => {
+        const foo = screen.${query}('foo') as Promise<HTMLElement>
+        expect(await foo).toBeVisible()
+      });
+      `,
+		})),
 		...ALL_ASYNC_COMBINATIONS_TO_TEST.map<RuleInvalidTestCase>((query) => ({
 			code: `// async screen queries without await operator or then method are not valid
       import { render } from '@testing-library/react'
